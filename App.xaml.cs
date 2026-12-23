@@ -16,12 +16,12 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, error) => { AppLog.Write("Task", error.Exception.ToString()); error.SetObserved(); };
         try
         {
-            if (e.Args.Length == 2 && e.Args[0] is "--compatibility-ci-test" or "--compat-route-probe")
+            if (e.Args.Length == 2 && e.Args[0] is "--compatibility-ci-test" or "--compat-route-probe" or "--compat-sni-probe")
             {
                 try
                 {
                     if (e.Args[0] == "--compatibility-ci-test") await CompatibilityIntegrationTests.RunAsync(e.Args[1]);
-                    else await CompatibilityIntegrationTests.RouteProbeAsync(e.Args[1]);
+                    else await CompatibilityIntegrationTests.RouteProbeAsync(e.Args[1], e.Args[0] == "--compat-sni-probe");
                     Shutdown(0);
                 }
                 catch { Shutdown(1); }

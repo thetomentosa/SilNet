@@ -10,6 +10,7 @@ internal static class CompatibilityIntegrationTests
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) throw new InvalidOperationException("Bu sürücü testi yalnızca geçici, yönetici yetkili CI makinesinde çalışır.");
         var results = new List<string>();
+        CompatibilitySession? active = null;
         void Check(bool ok, string label) { if (!ok) throw new Exception("FAIL: " + label); results.Add("PASS: " + label); }
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string discordRoot = Path.Combine(local, "Discord");
@@ -23,12 +24,14 @@ internal static class CompatibilityIntegrationTests
             string id = await CompatibilityComponents.DownloadAsync(new Progress<(string Text, double Percent)>(p => { }), default);
             await CompatibilityComponents.InstallAsync(id, text => results.Add(text));
             Check(CompatibilityComponents.Ready, "Doğrulanmış paketlerle otomatik Windows Packet Filter, VC++, ByeDPI ve ProxiFyre kurulumu");
-            using var session = new CompatibilitySession(); await session.StartAsync(text => results.Add(text), ciIgnoreRestart: true);
-            async Task Probe(string exe, string report)
+            await ProbeDirectBaseline();
+            using var session = new CompatibilitySession(); active = session; await session.StartAsync(text => results.Add(text), ciIgnoreRestart: true);
+            async Task Probe(string exe, string report, bool sni = false)
             {
                 var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
-                info.ArgumentList.Add("--compat-route-probe"); info.ArgumentList.Add(report);
+                info.ArgumentList.Add(sni ? "--compat-sni-probe" : "--compat-route-probe"); info.ArgumentList.Add(report);
                 using var child = Process.Start(info)!; await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(35));
+                results.Add(session.ProbeStatus);
                 if (child.ExitCode != 0) throw new IOException("Yönlendirme denemesi başarısız: " + File.ReadAllText(report));
             }
             long before = session.Connections;
@@ -37,9 +40,17 @@ internal static class CompatibilityIntegrationTests
             long routed = session.Connections;
             await Probe(remote, Path.Combine(other, "remote.json"));
             Check(session.Connections == routed, "RemotePlay.exe aynı HTTPS hedefinde normal bağlantıyı kullanır; proxy'ye girmez");
+            await Probe(discord, Path.Combine(other, "discord-sni.json"), sni: true);
+            Check(session.Connections > routed, "Discord ClientHello adıyla uygulama içi şifreli DNS yönlendirmesi; normal TLS sertifika doğrulaması korunur");
             Check(!Process.GetProcessesByName("winws2").Any() && !Process.GetProcessesByName("goodbyedpi").Any(), "Uyumluluk oturumunda WinDivert motoru çalıştırılmaz");
         }
-        catch (Exception ex) { results.Add(ex.ToString()); throw; }
+        catch (Exception ex)
+        {
+            results.Add(active?.ProbeStatus ?? "session not created");
+            foreach (var file in Directory.GetFiles(Path.Combine(CompatibilityComponents.Root, "proxifyre"), "*.log", SearchOption.AllDirectories))
+                results.AddRange(File.ReadAllLines(file).TakeLast(150).Where(line => !line.Contains("password", StringComparison.OrdinalIgnoreCase) && !line.Contains("username", StringComparison.OrdinalIgnoreCase)));
+            results.Add(ex.ToString()); throw;
+        }
         finally
         {
             // Fixtures are fixed CI-only paths created above; do not touch any real Discord directory.
@@ -47,13 +58,27 @@ internal static class CompatibilityIntegrationTests
             await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
         }
     }
-    internal static async Task RouteProbeAsync(string destination)
+    private static async Task ProbeDirectBaseline()
+    {
+        using var client = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(20) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SilNet-compatibility-CI");
+        using var response = await client.GetAsync("https://api.github.com/repos/thetomentosa/SilNet");
+    }
+    internal static async Task RouteProbeAsync(string destination, bool sni = false)
     {
         try
         {
-            using var client = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(25) };
+            var handler = new System.Net.Http.SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false };
+            if (sni)
+                handler.ConnectCallback = async (_, ct) =>
+                {
+                    var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+                    try { await socket.ConnectAsync(new System.Net.IPEndPoint(System.Net.IPAddress.Parse("203.0.113.9"), 443), ct); return new System.Net.Sockets.NetworkStream(socket, true); }
+                    catch { socket.Dispose(); throw; }
+                };
+            using var client = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("SilNet-compatibility-CI");
-            using var response = await client.GetAsync("https://api.github.com/repos/thetomentosa/SilNet", System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+            using var response = await client.GetAsync(sni ? "https://discord.com/api/v10/gateway" : "https://api.github.com/repos/thetomentosa/SilNet", System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
             await File.WriteAllTextAsync(destination, "HTTPS response: " + (int)response.StatusCode);
         }
         catch (Exception ex) { await File.WriteAllTextAsync(destination, ex.ToString()); throw; }

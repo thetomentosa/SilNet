@@ -77,6 +77,8 @@ internal sealed class CompatibilityProxy : IDisposable
     private readonly DiscordResolver resolver = new();
     private readonly int upstreamPort;
     private long accepted;
+    internal long Attempts;
+    internal string LastFailure = "none";
     public long Connections => Interlocked.Read(ref accepted);
     public ProxyConnectionInfo Info { get; }
     public CompatibilityProxy(int upstreamPort)
@@ -92,6 +94,7 @@ internal sealed class CompatibilityProxy : IDisposable
             while (!stop.IsCancellationRequested)
             {
                 var client = await listener.AcceptTcpClientAsync(stop.Token);
+                Interlocked.Increment(ref Attempts);
                 if (!limit.Wait(0)) { client.Dispose(); continue; }
                 clients[client] = 0; _ = ServeAsync(client);
             }
@@ -146,7 +149,7 @@ internal sealed class CompatibilityProxy : IDisposable
                 await Task.WhenAny(send, receive); relay.Cancel();
                 try { await Task.WhenAll(send, receive); } catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
             }
-            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException or ArgumentException) { }
+            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException or ArgumentException) { LastFailure = ex.GetType().Name + ": " + ex.Message; }
             finally { clients.TryRemove(client, out _); limit.Release(); }
         }
     }

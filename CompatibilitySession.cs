@@ -12,10 +12,11 @@ internal sealed class CompatibilitySession : IDisposable
     private CompatibilityProxy? proxy;
     public ProxyConnectionInfo Info => proxy!.Info;
     public long Connections => proxy?.Connections ?? 0;
+    internal string ProbeStatus => $"SOCKS attempts={proxy?.Attempts}, relays={Connections}, last={proxy?.LastFailure}";
     internal static string[] DiscordFolders(string local) => new[] { "Discord", "DiscordPTB", "DiscordCanary" }.Select(n => Path.Combine(local, n)).ToArray();
-    internal static string Configuration(string local, ProxyConnectionInfo info) => JsonSerializer.Serialize(new
+    internal static string Configuration(string local, ProxyConnectionInfo info, bool diagnostic = false) => JsonSerializer.Serialize(new
     {
-        logLevel = "Error", bypassLan = true,
+        logLevel = diagnostic ? "Debug" : "Error", bypassLan = true,
         proxies = new[] { new { id = "silnet-discord", appNames = DiscordFolders(local).Select(p => p + @"\**").ToArray(), includeChildren = false, socks5ProxyEndpoint = "127.0.0.1:" + info.Port,
             username = info.Username, password = info.Password, socks5Transport = "TCP", supportedProtocols = new[] { "TCP" }, supportedAddressFamilies = new[] { "IPv4", "IPv6" } } },
         excludes = new[] { "RemotePlay.exe", "chiaki.exe", "chiaki-ng.exe", "steam.exe", "EpicGamesLauncher.exe", Environment.ProcessPath!, Path.Combine(CompatibilityComponents.Root, "byedpi", "ciadpi.exe") },
@@ -41,7 +42,7 @@ internal sealed class CompatibilitySession : IDisposable
         if (!listening || bye.HasExited) throw new IOException("Yerel ByeDPI proxy başlatılamadı.");
         proxy = new CompatibilityProxy(port);
         string directory = Path.Combine(CompatibilityComponents.Root, "proxifyre");
-        await File.WriteAllTextAsync(Path.Combine(directory, "app-config.json"), Configuration(local, proxy.Info));
+        await File.WriteAllTextAsync(Path.Combine(directory, "app-config.json"), Configuration(local, proxy.Info, ciIgnoreRestart));
         var redirect = Start(Path.Combine(directory, "ProxiFyre.exe"), [], log);
         await Task.Delay(1800);
         if (redirect.HasExited) throw new IOException("ProxiFyre başlatılamadı. Windows Packet Filter kurulumu veya güvenli klasör izinleri kontrol edilmeli.");

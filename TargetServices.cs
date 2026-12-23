@@ -26,6 +26,16 @@ public sealed record TargetService(string Id, string Name, string Category, stri
         var known = All.SelectMany(s => s.Hosts).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return existing.Where(host => !known.Contains(host)).Concat(selected.SelectMany(s => s.Hosts)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
+    public static ProbeTarget[] TestTargets(string[] hosts)
+    {
+        var selected = hosts.Select(Domains.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var known = All.SelectMany(s => s.Hosts).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var targets = new List<ProbeTarget>();
+        foreach (var service in All)
+            if (service.Hosts.FirstOrDefault(selected.Contains) is { } host) targets.Add(new(service.Name, host));
+        targets.AddRange(selected.Where(host => !known.Contains(host)).Select(host => new ProbeTarget(host, host)));
+        return targets.DistinctBy(x => x.Host, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 }
 public sealed class ServiceChoice(TargetService service, bool selected)
 {

@@ -9,7 +9,7 @@ using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 namespace SilNet;
-public sealed record WireMessage(string Kind, string Text = "", string[]? Hosts = null, string Id = "", bool SecureDns = true, bool IncludeQuic = false);
+public sealed record WireMessage(string Kind, string Text = "", string[]? Hosts = null, string Id = "", bool SecureDns = true, bool IncludeQuic = false, string Network = "", string DnsSession = "");
 public sealed class EngineCommandException(string message) : IOException(message);
 
 public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
@@ -29,6 +29,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     public event Action<string>? Log;
     public event Action? Disconnected;
     public bool Running { get; private set; }
+    internal string DnsSessionId { get; private set; } = "";
     private async Task<Connection> ConnectAsync()
     {
         if (connection is { Closed: false } existing && existing.Pipe.IsConnected && !existing.Process.HasExited) return existing;
@@ -75,8 +76,9 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
                 if (msg.Kind == "ready" || msg.Id == "hello") { current.Ready.TrySetResult(msg); continue; }
                 if (msg.Kind == "log") { Log?.Invoke(msg.Text); continue; }
                 if (!ReferenceEquals(connection, current)) continue;
-                if (msg.Kind == "started") Running = true;
-                if (msg.Kind is "stopped" or "exited" or "error") Running = false;
+                if (msg.Kind == "started") { Running = true; DnsSessionId = msg.DnsSession; }
+                if (msg.Kind is "stopped" or "exited" or "error") DnsSessionId = "";
+                if (msg.Kind is "stopped" or "paused" or "exited" or "error") Running = false;
                 if (msg.Id == current.RequestId) current.Pending?.TrySetResult(msg);
                 if (msg.Kind == "exited") { Log?.Invoke("Motor durdu: " + msg.Text); Disconnected?.Invoke(); }
             }
@@ -109,7 +111,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     }
     private void CloseConnection()
     {
-        var previous = connection; connection = null; Running = false;
+        var previous = connection; connection = null; Running = false; DnsSessionId = "";
         if (previous is null) return;
         previous.Pipe.Dispose(); previous.Process.Dispose();
     }
@@ -117,7 +119,8 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     internal int? WorkerId => connection?.Process.Id;
     internal int? LastExitCode { get; private set; }
     public async Task DryRunAsync(string profile, string[] hosts, bool includeQuic = false) => await CommandAsync(new("dryrun", profile, hosts, IncludeQuic: includeQuic));
-    public async Task StartAsync(string profile, string[] hosts, bool secureDns = true, bool includeQuic = false) => await CommandAsync(new("start", profile, hosts, SecureDns: secureDns, IncludeQuic: includeQuic));
+    public async Task StartAsync(string profile, string[] hosts, bool secureDns = true, bool includeQuic = false) => await CommandAsync(new("start", profile, hosts, SecureDns: secureDns, IncludeQuic: includeQuic, Network: LocalNetwork.Capture().Fingerprint));
+    public async Task PauseAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("pause")); }
     public async Task StopAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("stop")); }
     public async ValueTask DisposeAsync()
     {
@@ -151,11 +154,13 @@ public static class EngineWorker
             await sendLock.WaitAsync();
             try { await writer.WriteLineAsync(JsonSerializer.Serialize(msg)); } finally { sendLock.Release(); }
         }
-        Process? engine = null; KillJob? job = null; string? temporaryHosts = null; DnsBypass? dns = null;
-        void Stop()
+        Process? engine = null; KillJob? job = null; string? temporaryHosts = null;
+        using var dns = new RetainedResource<DnsBypass>();
+        string dnsId = "";
+        void Stop(bool keepDns = false)
         {
             var previous = engine; engine = null; job?.Dispose(); job = null;
-            dns?.Dispose(); dns = null;
+            if (!keepDns) { dns.Dispose(); dnsId = ""; }
             if (previous is not null) { try { if (!previous.HasExited) previous.Kill(true); previous.WaitForExit(4000); } catch { } previous.Dispose(); }
             if (temporaryHosts is not null) { try { File.Delete(temporaryHosts); } catch { } temporaryHosts = null; }
         }
@@ -171,13 +176,16 @@ public static class EngineWorker
                     var command = JsonSerializer.Deserialize<WireMessage>(line) ?? throw new IOException("Geçersiz istek."); id = command.Id;
                     if (command.Kind == "ping") { await Send(new("pong", Id: id)); continue; }
                     if (command.Kind == "stop") { Stop(); await Send(new("stopped", Id: id)); continue; }
+                    if (command.Kind == "pause") { Stop(keepDns: true); await Send(new("paused", Id: id)); continue; }
                     if (command.Kind is not ("start" or "dryrun")) throw new IOException("Bilinmeyen işlem.");
                     var profile = Profile.Find(command.Text);
-                    var hosts = Domains.Parse(string.Join('\n', command.Hosts ?? [])); Stop();
+                    var hosts = Domains.Parse(string.Join('\n', command.Hosts ?? [])); Stop(keepDns: command.Kind == "start");
                     var conflicts = Diagnostics.Conflicts();
                     if (command.Kind == "start" && conflicts.Length > 0) throw new IOException("Önce diğer DPI uygulamasını kapatın: " + string.Join(", ", conflicts));
                     await EngineIntegrity.VerifyAsync();
-                    if (command.Kind == "start" && command.SecureDns) dns = new DnsBypass(hosts);
+                    if (command.Kind == "start" && command.SecureDns)
+                        dnsId = dns.Ensure(DnsSessionKey(hosts, command.Network.Length == 0 ? LocalNetwork.Capture().Fingerprint : command.Network), () => new DnsBypass(hosts)).SessionId;
+                    else { dns.Dispose(); dnsId = ""; }
                     temporaryHosts = Path.Combine(Path.GetTempPath(), "SilNet-hosts-" + Guid.NewGuid().ToString("N") + ".txt");
                     await File.WriteAllLinesAsync(temporaryHosts, hosts, new UTF8Encoding(false));
                     var info = new ProcessStartInfo(Path.Combine(EngineIntegrity.EngineDirectory, "winws2.exe")) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = EngineIntegrity.EngineDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -199,7 +207,7 @@ public static class EngineWorker
                     }
                     await Task.Delay(1600);
                     if (current.HasExited) { await outputs; throw new IOException($"Motor açılamadı (kod {current.ExitCode}). {capture}"); }
-                    await Send(new("started", profile.Id, Id: id));
+                    await Send(new("started", profile.Id, Id: id, DnsSession: dnsId));
                     _ = Task.Run(async () => { try { await current.WaitForExitAsync(); if (ReferenceEquals(engine, current)) await Send(new("exited", current.ExitCode.ToString())); } catch { } });
                 }
                 catch (Exception ex) { AppLog.Write("Worker command", ex.ToString()); Stop(); await Send(new("error", ex.Message, Id: id)); }
@@ -214,6 +222,7 @@ public static class EngineWorker
             try { writer.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
         }
     }
+    internal static string DnsSessionKey(string[] hosts, string network) => network + "|" + string.Join(',', hosts.Order(StringComparer.OrdinalIgnoreCase));
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
 }
 

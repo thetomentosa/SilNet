@@ -42,11 +42,19 @@ Türk Telekom, Superonline, TurkNet, Vodafone Net, Kablonet, Millenicom, Netspee
 
 - Türkiye önayarları SplitWire-Turkey’in MIT lisanslı `presets2.txt` dosyasındaki yöntemlerden uyarlanmıştır.
 - TurkNet ve alternatif sağlayıcılardaki sıralar genel yöntem önerileridir; o ağda test edilerek doğrulanır.
-- Ağ kimliği adaptör ve ağ geçidinden türetilip yerel olarak hash’lenir. Bu bilgi bir sunucuya gönderilmez.
+- Ağ kimliği Windows yönlendirme tablosunun seçtiği adaptör, ağ profili, ağ geçidi, adresler ve DNS bilgilerinden yerel olarak hash’lenir. Windows ağ profili kullanılamazsa adaptör/rota bilgilerine geri dönülür. Bu bilgi bir sunucuya gönderilmez.
 - Son başarılı yöntem önce denenir; ağ değişirse önceki test yeni ağa uygulanmaz.
 - “Uygun yöntemi otomatik bul” kapatılarak elle yöntem seçilebilir.
 
-Otomatik seçim tam blockcheck değildir: seçilen hedeflerin en fazla üçü, sınırlı sayıda aday yöntemle HTTPS üzerinden sınanır. HTTP 403/429, DNS arızası ve hedef sunucu hataları da erişimin doğrulanamamasına neden olabilir. Kısmi erişim açıkça belirtilir; tamamen başarılı profil olarak kaydedilmez. Seçili alan adlarının UDP DNS sorguları isteğe bağlı geçici DoH desteğiyle çözümlenir. Google ve Cloudflare çözümleyicileri kullanılır; kalıcı adaptör DNS ayarı değiştirilmez.
+Otomatik seçim tam blockcheck değildir. **Her seçili uygulamadan bir web hedefi** ve tüm özel alan adları önce test edilir. Aynı anda en fazla dört istek çalışır. Profil denemeleri erişilemeyen hedeflere odaklanır; uygun aday, daha önce çalışan hedefleri bozmadığından emin olmak için tam hedef listesinde tekrar doğrulanır. Otomatik arama 90 saniyeyle sınırlıdır; büyük özel listelerde süre dolarsa eksik tarama başarı sayılmaz. Bağlantı testi ekranı bütün seçili hedefleri ayrıca sınayabilir.
+
+HTTP 403/429/5xx yanıtı, sunucuya HTTPS üzerinden ulaşıldığını fakat uygulama erişiminin doğrulanmadığını ayrı gösterir. Bu yanıtlar tek başına DPI bağlantı hatası sayılarak gereksiz profil denemesi başlatmaz. Siteye ulaşmak; giriş, sesli görüşme veya oyun trafiğinin çalıştığını kanıtlamaz.
+
+### Ağ değişiminde yeniden doğrulama
+
+SilNet açıkken Wi-Fi/Ethernet, Windows ağ profili ve rota değişimleri izlenir. Bildirimler iki saniye birleştirilir; rota bilgisi ayrıca on saniyede bir kontrol edilir. Kullanıcı daha önce Bağlan dediyse yeni ağ hazır olduğunda erişim tekrar sınanır. Ağ yoksa beklenir; kullanıcı İptal/Durdur dediyse kendiliğinden tekrar bağlantı kurulmaz. Arayüzü açmak tek başına motoru başlatmaz.
+
+Aynı ağ ve hedeflerde profil geçişi yalnız bağlantı motorunu değiştirir; DNS katmanı, HTTPS çözümleyici bağlantıları ve Windows DNS önbelleği korunur. Ağ/alan adı değişiminde veya tam durdurmada DNS oturumu temizlenir. Aynı anda gelen aynı DNS soruları tek DoH isteğinde birleştirilir; tamamlanan veya başarısız yanıtlar yapay 30 saniyelik önbellekte tutulmaz.
 
 ## Güvenlik ve gizlilik
 

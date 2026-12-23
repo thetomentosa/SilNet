@@ -27,13 +27,12 @@ public sealed record Provider(string Id, string Name, string Category, string[] 
 }
 public static class LocalNetwork
 {
-    private static NetworkInterface? Active => NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.GetIPProperties().GatewayAddresses.Count > 0);
-    public static string Label => Active?.Name ?? "Ağ bağlantısı bulunamadı";
+    public static NetworkSnapshot Capture() => RouteSnapshot.Capture();
+    public static string Label => Capture().Label;
     // Local-only fingerprint; neither interface identity nor gateway is sent to a server.
     public static string Key(string provider)
     {
-        var adapter = Active;
-        string value = provider + "|" + adapter?.Id + "|" + string.Join(',', adapter?.GetIPProperties().GatewayAddresses.Select(x => x.Address.ToString()) ?? []);
+        string value = provider + "|" + Capture().Fingerprint;
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..24];
     }
 }

@@ -108,40 +108,55 @@ public static class EngineIntegrity
     }
 }
 
-public sealed record ProbeResult(string Host, bool Success, string Detail, long Milliseconds, long DnsMilliseconds = 0)
+public sealed record ProbeResult(string Host, bool Success, string Detail, long Milliseconds, long DnsMilliseconds = 0, int? HttpStatus = null, string? Name = null)
 {
+    public bool TransportReachable => Success || HttpStatus is not null;
+    public string DisplayName => Name is null || Name == Host ? Host : Name + " · " + Host;
     public string TotalLabel => $"{Milliseconds} ms toplam";
     public string TimingInfo => $"DNS: {DnsMilliseconds} ms · Toplam HTTPS: {Milliseconds} ms. Bu değer Discord ses veya oyun pingi değildir.";
 }
 public static class Diagnostics
 {
+    public static async Task<ProbeResult[]> ProbeManyAsync(string[] hosts, CancellationToken token, IProgress<(int Done, int Total)>? progress = null,
+        Func<string, CancellationToken, Task<ProbeResult>>? probe = null)
+    {
+        using var slots = new SemaphoreSlim(4); int done = 0;
+        probe ??= ProbeAsync;
+        return await Task.WhenAll(hosts.Select(async host =>
+        {
+            await slots.WaitAsync(token);
+            try { var result = await probe(host, token); progress?.Report((Interlocked.Increment(ref done), hosts.Length)); return result; }
+            finally { slots.Release(); }
+        }));
+    }
     public static async Task<ProbeResult> ProbeAsync(string host, CancellationToken cancellation = default)
     {
         host = Domains.Normalize(host);
         var watch = Stopwatch.StartNew();
-        long dnsMilliseconds = 0;
+        long dnsMilliseconds = 0; bool dnsCompleted = false;
+        ProbeResult Failure(string detail) => new(host, false, detail, watch.ElapsedMilliseconds, dnsCompleted ? dnsMilliseconds : watch.ElapsedMilliseconds);
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            deadline.CancelAfter(TimeSpan.FromSeconds(12));
+            deadline.CancelAfter(TimeSpan.FromSeconds(8));
             var addresses = await System.Net.Dns.GetHostAddressesAsync(host, deadline.Token);
-            dnsMilliseconds = watch.ElapsedMilliseconds;
-            if (addresses.Any(ip => ip.ToString() == "195.175.254.2")) return new(host, false, "DNS engelleme yanıtı algılandı; şifreli DNS gerekli", watch.ElapsedMilliseconds);
+            dnsMilliseconds = watch.ElapsedMilliseconds; dnsCompleted = true;
+            if (addresses.Any(ip => ip.ToString() == "195.175.254.2")) return new(host, false, "DNS engelleme yanıtı algılandı; şifreli DNS gerekli", watch.ElapsedMilliseconds, dnsMilliseconds);
             using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false };
             using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12), DefaultRequestVersion = System.Net.HttpVersion.Version11, DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact };
             string path = host == "discord.com" ? "/api/v10/gateway" : "/";
             using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + host + path);
-            request.Headers.UserAgent.ParseAdd("SilNet/0.3");
+            request.Headers.UserAgent.ParseAdd("SilNet/" + Updates.CurrentVersion);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             // 4xx responses prove TLS/HTTP transport, but do not prove application access.
             var success = (int)response.StatusCode is >= 200 and < 400;
-            return new(host, success, success ? "HTTPS yanıtı alındı" : $"HTTP {(int)response.StatusCode} — erişim doğrulanamadı", watch.ElapsedMilliseconds, dnsMilliseconds);
+            return new(host, success, success ? "HTTPS yanıtı alındı" : $"Sunucuya ulaşıldı · HTTP {(int)response.StatusCode}. Uygulama erişimi doğrulanmadı.", watch.ElapsedMilliseconds, dnsMilliseconds, (int)response.StatusCode);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
-        catch (TaskCanceledException) { return new(host, false, "Bağlantı zaman aşımına uğradı", watch.ElapsedMilliseconds); }
-        catch (OperationCanceledException) { return new(host, false, "Bağlantı zaman aşımına uğradı", watch.ElapsedMilliseconds); }
-        catch (System.Net.Sockets.SocketException) { return new(host, false, "DNS çözümlenemedi", watch.ElapsedMilliseconds); }
-        catch (HttpRequestException ex) { return new(host, false, ex.HttpRequestError switch { HttpRequestError.NameResolutionError => "DNS çözümlenemedi", HttpRequestError.SecureConnectionError => "Güvenli bağlantı kurulamadı", _ => "HTTPS bağlantısı kurulamadı" }, watch.ElapsedMilliseconds); }
+        catch (TaskCanceledException) { return Failure("Bağlantı zaman aşımına uğradı"); }
+        catch (OperationCanceledException) { return Failure("Bağlantı zaman aşımına uğradı"); }
+        catch (System.Net.Sockets.SocketException) { return Failure("DNS çözümlenemedi"); }
+        catch (HttpRequestException ex) { return Failure(ex.HttpRequestError switch { HttpRequestError.NameResolutionError => "DNS çözümlenemedi", HttpRequestError.SecureConnectionError => "Güvenli bağlantı kurulamadı", _ => "HTTPS bağlantısı kurulamadı" }); }
     }
     public static string[] Conflicts() => new[] { "winws", "winws2", "goodbyedpi" }.Where(name => Process.GetProcessesByName(name).Any()).ToArray();
 }

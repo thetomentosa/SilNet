@@ -15,6 +15,7 @@ namespace SilNet;
 // or firewall changes. Unknown/malformed/non-target DNS packets pass unchanged.
 public sealed class DnsBypass : IDisposable
 {
+    internal string SessionId { get; } = Guid.NewGuid().ToString("N");
     private readonly IntPtr handle;
     private readonly CancellationTokenSource stop = new();
     private readonly SemaphoreSlim requests = new(16);
@@ -22,7 +23,7 @@ public sealed class DnsBypass : IDisposable
     private readonly string[] domains;
     private readonly HttpClient google = Client("8.8.8.8");
     private readonly HttpClient cloudflare = Client("1.1.1.1");
-    private readonly ConcurrentDictionary<string, (DateTimeOffset Until, Lazy<Task<byte[]>> Response)> cache = new();
+    private readonly DnsSingleFlight queries = new();
     private readonly Task receiver;
     public DnsBypass(string[] hosts)
     {
@@ -66,10 +67,7 @@ public sealed class DnsBypass : IDisposable
                     byte[] query = copy.AsSpan(question.DnsOffset, question.DnsLength).ToArray();
                     byte[] normalized = query.ToArray(); normalized[0] = normalized[1] = 0;
                     string key = Convert.ToHexString(SHA256.HashData(normalized));
-                    if (cache.Count > 256) cache.Clear();
-                    if (cache.TryGetValue(key, out var existing) && existing.Until < DateTimeOffset.UtcNow) cache.TryRemove(key, out _);
-                    var entry = cache.GetOrAdd(key, _ => (DateTimeOffset.UtcNow.AddSeconds(30), new Lazy<Task<byte[]>>(() => Resolve(normalized, question))));
-                    var response = (await entry.Response.Value).ToArray(); response[0] = query[0]; response[1] = query[1];
+                    var response = (await queries.ResolveAsync(key, () => Resolve(normalized, question))).ToArray(); response[0] = query[0]; response[1] = query[1];
                     Respond(copy, addr, question, response);
                 }
                 catch (Exception ex)

@@ -16,6 +16,16 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, error) => { AppLog.Write("Task", error.Exception.ToString()); error.SetObserved(); };
         try
         {
+            if (e.Args.Length == 2 && e.Args[0] == "--native-session-test")
+            {
+                try { await NativeSessionTests.RunAsync(e.Args[1]); Shutdown(0); }
+                catch (Exception ex) { File.WriteAllText(e.Args[1], ex.ToString()); Shutdown(1); }
+                return;
+            }
+            if (e.Args.Length == 2 && e.Args[0] == "--network-info")
+            {
+                File.WriteAllText(e.Args[1], System.Text.Json.JsonSerializer.Serialize(LocalNetwork.Capture())); Shutdown(); return;
+            }
             if (e.Args.Length == 2 && e.Args[0] == "--update-info")
             {
                 File.WriteAllText(e.Args[1], System.Text.Json.JsonSerializer.Serialize(UpdateInstaller.CurrentTarget())); Shutdown(); return;

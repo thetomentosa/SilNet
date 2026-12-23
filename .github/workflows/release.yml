@@ -25,6 +25,12 @@ jobs:
       - name: Build, integration tests and installer
         shell: pwsh
         run: ./scripts/build.ps1 -BuildBootstrapTest
+      - name: Verify retained DNS session with the real WinDivert driver
+        shell: pwsh
+        run: |
+          $test = Start-Process artifacts/small/SilNet.exe -ArgumentList '--native-session-test',"$PWD/artifacts/test-results-native-session.json" -WindowStyle Hidden -Wait -PassThru
+          if ($test.ExitCode -ne 0) { Get-Content artifacts/test-results-native-session.json; throw 'Native session test failed.' }
+          Get-Content artifacts/test-results-native-session.json
       - name: Verify small and full installer upgrades
         shell: pwsh
         run: ./scripts/test-installers.ps1

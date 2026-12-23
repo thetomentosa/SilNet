@@ -44,6 +44,8 @@ public static class SmokeTests
         {
             await ipc.PingAsync(); checks.Add("PASS: Gerçek ayrı yardımcı süreç ile ACL + PID doğrulamalı pipe el sıkışması");
             await ipc.PingAsync(); await ipc.StopAsync(); await ipc.PingAsync();
+            await ipc.PauseAsync(); await ipc.PingAsync();
+            Check(!ipc.Running, "Profil arası pause komutu pipe bağlantısını kapatmadan onaylanır");
             checks.Add("PASS: Ardışık pipe istekleri ve stop sonrası yeniden kullanım");
             using var helper = Process.GetProcessById(ipc.WorkerId!.Value);
             helper.Kill(); await helper.WaitForExitAsync();
@@ -71,6 +73,7 @@ public static class SmokeTests
         var reply = DnsBypass.BuildResponse(packet, question, answer);
         Check(reply[12] == 192 && reply[16] == 10 && reply[21] == 53 && reply[22] == 0xC4 && reply[23] == 0x50 && reply[28] == 0x12 && reply[29] == 0x34, "DNS yanıtı IP/port yönlerini ve işlem kimliğini korur");
         await UpdateTests.RunAsync(checks);
+        await ConnectionTests.RunAsync(checks);
         checks.Add("NOT RUN: Yönetici izniyle WinDivert yükleme / gerçek ISS erişimi / UDP");
         await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
     }

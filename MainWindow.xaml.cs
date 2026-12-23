@@ -19,6 +19,10 @@ public partial class MainWindow : Window
     private bool busy, closing, allowClose, initialized, directAccess, checkingUpdate;
     private bool exitRequested, trayTipShown;
     private bool updating;
+    private bool transportOnly, connectionWanted, networkPending, networkSettled = true;
+    private long networkGeneration;
+    private string lastNetwork = "";
+    private NetworkMonitor? networkMonitor;
     private System.Windows.Threading.DispatcherTimer? updateTimer;
     private Forms.NotifyIcon? tray;
     private Forms.ToolStripMenuItem? trayConnect;
@@ -53,6 +57,17 @@ public partial class MainWindow : Window
         if (!preview)
         {
             SetupTray();
+            lastNetwork = LocalNetwork.Capture().Fingerprint;
+            networkMonitor = new NetworkMonitor(Dispatcher);
+            networkMonitor.Changing += NetworkChanging;
+            networkMonitor.Settled += snapshot =>
+            {
+                bool changed = snapshot.Fingerprint != lastNetwork;
+                if (changed) { networkGeneration++; cancellation?.Cancel(); }
+                lastNetwork = snapshot.Fingerprint; networkSettled = true;
+                if (changed) { networkPending = true; directAccess = transportOnly = false; }
+                UpdateState(); RefreshMemory(); QueueNetworkValidation();
+            };
             var powerScale = new ScaleTransform(1, 1); ConnectButton.RenderTransform = powerScale; ConnectButton.RenderTransformOrigin = new Point(0.5, 0.5);
             void ScalePower(double value)
             {
@@ -93,11 +108,12 @@ public partial class MainWindow : Window
     private void UpdateState()
     {
         bool active = engine.Running;
-        StateLabel.Text = busy ? "BAĞLANTI KONTROL EDİLİYOR" : active ? "SILNET ETKİN" : directAccess ? "ERİŞİM AÇIK" : "BAĞLANTI KAPALI";
+        StateLabel.Text = busy ? "BAĞLANTI KONTROL EDİLİYOR" : active ? "SILNET ETKİN" : directAccess ? "ERİŞİM AÇIK" : transportOnly ? "SUNUCU YANITI ALINDI" : "BAĞLANTI KAPALI";
         StateChip.Background = new SolidColorBrush(active || directAccess ? Color.FromRgb(232, 246, 244) : Color.FromRgb(238, 242, 248));
         StateDot.Fill = new SolidColorBrush(active || directAccess ? Color.FromRgb(38, 150, 136) : Color.FromRgb(145, 160, 183));
         HeroTitle.Text = busy ? "Senin için deneniyor…" : active ? "SilNet şimdi etkin." : directAccess ? "Zaten erişebiliyorsun." : "Bir dokunuşla başla.";
         HeroDescription.Text = active ? "Bağlantı yöntemin çalışıyor.\nSite erişimini ayrıca kontrol edebilirsin." : directAccess ? "Test edilen siteler motorsuz açılıyor.\nBağlantına müdahale etmeye gerek yok." : "Sağlayıcını seç. SilNet uygun yöntemi\nbu bağlantıda deneyerek bulsun.";
+        if (!busy && !active && transportOnly) { HeroTitle.Text = "Sunucuya ulaşılıyor."; HeroDescription.Text = "Uygulama erişimi henüz doğrulanmadı.\nHTTP yanıtlarını bağlantı testinde incele."; }
         ConnectButton.Content = busy ? "Bekle…" : active ? "Durdur" : directAccess ? "Yeniden dene" : "Bağlan";
         ConnectionHint.Text = active ? Profile.Find(settings.ProfileId).Name + " · Tepside çalışmaya devam eder." : "Başlatırken Windows izin ister.";
         MotorStatus.Text = active ? "Çalışıyor · " + Profile.Find(settings.ProfileId).Name : "Kapalı";
@@ -129,15 +145,17 @@ public partial class MainWindow : Window
         FeedbackBanner.Visibility = Visibility.Collapsed;
         CancelButton.IsEnabled = true; CancelButton.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
         try { await action(cancellation.Token); }
-        catch (OperationCanceledException) { try { await engine.StopAsync(); } catch { } Say("İşlem iptal edildi. Motor durduruldu."); }
+        catch (OperationCanceledException) { try { await engine.StopAsync(); } catch { } Say(networkPending ? "Ağ değişti. Yeni bağlantının hazır olması bekleniyor…" : "İşlem iptal edildi. Motor durduruldu."); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { Say("Windows izni verilmedi. Bağlan’a basıp tekrar deneyebilirsin."); }
         catch (Exception ex) { AppLog.Write("Operation", ex.ToString()); try { await engine.StopAsync(); } catch { } Say(ex.Message, true); }
-        finally { busy = false; cancellation.Dispose(); cancellation = null; CancelButton.Visibility = Visibility.Collapsed; UpdateState(); RefreshMemory(); }
+        finally { busy = false; cancellation.Dispose(); cancellation = null; CancelButton.Visibility = Visibility.Collapsed; UpdateState(); RefreshMemory(); QueueNetworkValidation(); }
     }
     private async void Connect_Click(object sender, RoutedEventArgs e) => await RunUi(async token =>
     {
-        directAccess = false;
-        if (engine.Running) { await engine.StopAsync(); Say("SilNet durduruldu. Ağ ayarların aynı kaldı."); return; }
+        directAccess = transportOnly = false;
+        if (engine.Running) { connectionWanted = false; await engine.StopAsync(); Say("SilNet durduruldu. Ağ ayarların aynı kaldı."); return; }
+        connectionWanted = true; networkPending = false;
+        if (!LocalNetwork.Capture().Connected) { Say("Ağ bağlantısı yok. Bağlantı geri geldiğinde yeniden kontrol edilecek."); return; }
         await EngineIntegrity.VerifyAsync(); token.ThrowIfCancellationRequested();
         if (settings.Automatic) await FindWorkingProfile(token);
         else
@@ -148,18 +166,19 @@ public partial class MainWindow : Window
             await ProbeAndRemember(token);
         }
     }, true);
-    private string[] TestHosts()
-    {
-        var selected = new List<string>();
-        foreach (var root in new[] { "discord.com", "roblox.com", "wattpad.com" }) if (settings.Hosts.Contains(root)) selected.Add(root);
-        if (selected.Count == 0) selected.AddRange(settings.Hosts.Take(3));
-        return selected.Take(3).ToArray();
-    }
+    private string[] TestHosts() => TargetService.TestTargets(settings.Hosts).Select(x => x.Host).ToArray();
     private async Task<ProbeResult[]> ProbeAll(CancellationToken token)
+        => await ProbeHosts(TestHosts(), token);
+    private async Task<ProbeResult[]> ProbeHosts(string[] hosts, CancellationToken token)
     {
-        var results = await Task.WhenAll(TestHosts().Select(host => Diagnostics.ProbeAsync(host, token)));
+        long generation = networkGeneration; string network = LocalNetwork.Key(settings.ProviderId);
+        var progress = new Progress<(int Done, int Total)>(p => { if (busy && !closing) Notice.Text = $"HTTPS kontrolü · {p.Done}/{p.Total} hedef tamamlandı"; });
+        var results = await Diagnostics.ProbeManyAsync(hosts, token, progress);
+        if (generation != networkGeneration || network != LocalNetwork.Key(settings.ProviderId)) throw new OperationCanceledException("Test sırasında ağ değişti.");
+        var names = TargetService.TestTargets(settings.Hosts).ToDictionary(x => x.Host, x => x.Name, StringComparer.OrdinalIgnoreCase);
+        results = results.Select(x => x with { Name = names.GetValueOrDefault(x.Host, x.Host) }).ToArray();
         ResultsList.ItemsSource = results; int count = results.Count(x => x.Success);
-        TestStatus.Text = $"{count}/{results.Length} site yanıt verdi";
+        TestStatus.Text = $"{count}/{results.Length} erişim · {results.Count(x => x.TransportReachable)}/{results.Length} sunucu";
         foreach (var result in results) AddLog($"{result.Host}: {result.Detail} ({result.Milliseconds} ms)");
         return results;
     }
@@ -173,47 +192,49 @@ public partial class MainWindow : Window
     {
         string network = LocalNetwork.Key(settings.ProviderId); var results = await ProbeAll(token);
         if (engine.Running) Remember(results, network);
+        else { directAccess = results.All(x => x.Success); transportOnly = !directAccess && results.All(x => x.TransportReachable); }
         Say($"HTTPS kontrolü: {results.Count(x => x.Success)}/{results.Length} site yanıt verdi. Ayrıntılar Tanılama’da.");
     }
     private async Task FindWorkingProfile(CancellationToken token)
     {
         string network = LocalNetwork.Key(settings.ProviderId);
-        Say("Önce mevcut bağlantın kontrol ediliyor…");
-        var baseline = await ProbeAll(token); int baseScore = baseline.Count(x => x.Success);
-        if (baseScore == baseline.Length) { directAccess = true; Say("Test edilen siteler zaten açılıyor. Motor kapalı bırakıldı."); return; }
-        if (baseline.Any(x => x.Detail.StartsWith("DNS engelleme")) && !settings.SecureDns) { Say("DNS engeli algılandı. Ayarlar’dan ‘Seçili sitelerde şifreli DNS’ seçeneğini açıp tekrar Bağlan’a bas.", true); return; }
         var candidates = new List<string>();
-        if (settings.Networks.TryGetValue(network, out var saved) && Profile.All.Any(p => p.Id == saved.ProfileId)) candidates.Add(saved.ProfileId);
+        if (settings.Networks.TryGetValue(network, out var saved)) candidates.Add(saved.ProfileId);
         candidates.AddRange(Provider.Find(settings.ProviderId).Candidates);
-        string? best = null; int bestScore = baseScore;
-        foreach (var candidate in candidates.Distinct())
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromSeconds(90));
+        try
         {
-            token.ThrowIfCancellationRequested(); var profile = Profile.Find(candidate);
-            Say($"{profile.Name} deneniyor… Windows izin isteyebilir.");
-            try { await engine.StartAsync(profile.Id, settings.Hosts, settings.SecureDns, settings.UseQuic); }
-            catch (EngineCommandException ex) { AddLog(ex.Message); continue; }
-            token.ThrowIfCancellationRequested();
-            var results = await ProbeAll(token);
-            if (network != LocalNetwork.Key(settings.ProviderId)) { await engine.StopAsync(); throw new IOException("Test sırasında ağ değişti. Yeni bağlantıda tekrar dene."); }
-            int score = results.Count(x => x.Success);
-            if (score == results.Length)
+            Say("Seçili uygulamaların tamamı kontrol ediliyor…");
+            var attempt = await ConnectionSearch.RunAsync(TestHosts(), candidates, ProbeHosts,
+                async (id, ct) => { ct.ThrowIfCancellationRequested(); await engine.StartAsync(id, settings.Hosts, settings.SecureDns, settings.UseQuic); },
+                engine.PauseAsync, engine.StopAsync, text => Say(text), settings.SecureDns, budget.Token);
+            if (network != LocalNetwork.Key(settings.ProviderId)) throw new OperationCanceledException("Ağ değişti.");
+            directAccess = attempt.Direct && attempt.Results.All(x => x.Success);
+            transportOnly = attempt.Direct && !directAccess;
+            ResultsList.ItemsSource = attempt.Results;
+            int good = attempt.Results.Count(x => x.Success), reachable = attempt.Results.Count(x => x.TransportReachable), total = attempt.Results.Length;
+            TestStatus.Text = $"{good}/{total} erişim · {reachable}/{total} sunucu";
+            if (attempt.ProfileId is { } profile)
             {
-                settings.ProfileId = profile.Id; settings.Save(); ProfilePicker.SelectedItem = profile;
-                Remember(results, network); Say($"Uygun yöntem bulundu: {profile.Name}. {score}/{results.Length} siteye HTTPS erişimi doğrulandı."); return;
+                settings.ProfileId = profile; settings.Save(); ProfilePicker.SelectedItem = Profile.Find(profile);
+                Remember(attempt.Results, network);
+                Say(good == total ? $"Uygun yöntem: {Profile.Find(profile).Name}. {good}/{total} hedefte HTTPS erişimi doğrulandı."
+                    : $"{reachable}/{total} sunucuya ulaşılıyor; {good}/{total} hedefte erişim doğrulandı. HTTP yanıtlarını Bağlantı testi’nde incele.");
             }
-            if (score > bestScore) { bestScore = score; best = profile.Id; }
-            await engine.StopAsync();
+            else if (attempt.Direct)
+                Say(directAccess ? $"{total}/{total} hedef zaten açılıyor. Motor kapalı bırakıldı."
+                    : "Sunucular yanıt veriyor ancak bazıları erişimi reddediyor. Bu yanıtlar DPI hatası sayılmadı; motor açılmadı. Ayrıntılar Bağlantı testi’nde.");
+            else Say("Bu ağda erişimi iyileştiren bir yöntem doğrulanamadı. Motor kapatıldı. DNS ve HTTP sonuçlarını Bağlantı testi’nde incele.", true);
         }
-        if (best is not null)
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            token.ThrowIfCancellationRequested(); await engine.StartAsync(best, settings.Hosts, settings.SecureDns, settings.UseQuic);
-            settings.ProfileId = best; settings.Save(); ProfilePicker.SelectedItem = Profile.Find(best);
-            Say($"Kısmi erişim: {bestScore}/{baseline.Length} site yanıt verdi. Yöntem açık; tüm siteler doğrulanmadı.");
+            await engine.StopAsync();
+            Say("Otomatik arama 90 saniyelik süre sınırında durdu veya ağ değişti. Motor kapatıldı; tekrar deneyebilir ya da elle yöntem seçebilirsin.", true);
         }
-        else { await engine.StopAsync(); Say("Bu bağlantıda doğrulanmış bir yöntem bulunamadı. Motor kapatıldı. DNS ve bağlantı sonuçlarını Tanılama’da incele.", true); }
     }
     private async void Test_Click(object sender, RoutedEventArgs e) => await RunUi(async token => { Say("HTTPS erişimi kontrol ediliyor…"); await ProbeAndRemember(token); }, true);
-    private void Cancel_Click(object sender, RoutedEventArgs e) { cancellation?.Cancel(); CancelButton.IsEnabled = false; Notice.Text = "İşlem durduruluyor…"; }
+    private void Cancel_Click(object sender, RoutedEventArgs e) { connectionWanted = false; cancellation?.Cancel(); CancelButton.IsEnabled = false; Notice.Text = "İşlem durduruluyor…"; }
     private void Provider_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!initialized || busy || ProviderPicker.SelectedItem is not Provider provider) return;
@@ -256,6 +277,36 @@ public partial class MainWindow : Window
         catch (Exception ex) { Say(ex.Message, true); }
     }
     private void Defaults_Click(object sender, RoutedEventArgs e) { HostsEditor.Text = string.Join(Environment.NewLine, Domains.Defaults); Say("Varsayılan liste getirildi. Uygulamak için Siteleri kaydet’e bas."); }
+    private void NetworkChanging()
+    {
+        if (closing || LocalNetwork.Capture().Fingerprint == lastNetwork) return;
+        networkGeneration++; networkPending = true; networkSettled = false;
+        directAccess = transportOnly = false; cancellation?.Cancel();
+        ResultsList.ItemsSource = null; TestStatus.Text = "Ağ değişti · kontrol bekleniyor";
+        UpdateState();
+    }
+    private void QueueNetworkValidation()
+    {
+        if (!networkPending || !networkSettled || !connectionWanted || busy || updating || closing) return;
+        Dispatcher.BeginInvoke(async () =>
+        {
+            if (!networkPending || !networkSettled || busy || updating || closing || !connectionWanted) return;
+            networkPending = false;
+            await RunUi(async token =>
+            {
+                await engine.StopAsync(); // A changed network invalidates the retained DNS session.
+                directAccess = transportOnly = false;
+                if (!LocalNetwork.Capture().Connected) { Say("Ağ bağlantısı kesildi. Bağlantı geri geldiğinde yeniden kontrol edilecek."); return; }
+                Say("Ağ değişti. Seçili uygulamalar yeni bağlantıda yeniden doğrulanıyor…");
+                if (settings.Automatic) await FindWorkingProfile(token);
+                else
+                {
+                    await engine.StartAsync(settings.ProfileId, settings.Hosts, settings.SecureDns, settings.UseQuic);
+                    await ProbeAndRemember(token);
+                }
+            }, true);
+        });
+    }
     private void UpdateResponsiveLayout()
     {
         bool narrow = ActualWidth < 1040;
@@ -344,7 +395,7 @@ public partial class MainWindow : Window
             updateTimer?.Stop(); RequestExit();
         }
         catch (Exception ex) { AppLog.Write("Update install", ex.ToString()); Say("Güncelleme başlatılamadı. Mevcut sürümün korunuyor. " + ex.Message, true); }
-        finally { updating = false; if (!closing) { IsEnabled = true; UpdateState(); } }
+        finally { updating = false; if (!closing) { IsEnabled = true; UpdateState(); QueueNetworkValidation(); } }
     }
     internal void ShowUpdateResult(bool success)
     {
@@ -407,7 +458,7 @@ public partial class MainWindow : Window
     {
         if (!exitRequested && !preview) { e.Cancel = true; HideToTray(); return; }
         if (allowClose) return; e.Cancel = true; if (closing) return;
-        closing = true; updateTimer?.Stop(); cancellation?.Cancel(); IsEnabled = false; await Task.Yield();
+        closing = true; updateTimer?.Stop(); networkMonitor?.Dispose(); cancellation?.Cancel(); IsEnabled = false; await Task.Yield();
         while (busy) await Task.Delay(100);
         await engine.DisposeAsync(); if (tray is not null) { tray.Visible = false; tray.Dispose(); tray = null; } allowClose = true; Close(); Application.Current.Shutdown();
     }

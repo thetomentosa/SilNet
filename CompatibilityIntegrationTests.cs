@@ -51,14 +51,16 @@ internal static class CompatibilityIntegrationTests
             session.Dispose();
             bool removed = false;
             try { _ = policy.Rules.Item(CompatibilityFirewall.RuleName); }
-            catch (System.Runtime.InteropServices.COMException) { removed = true; }
+            catch (Exception ex) when (ex.HResult == unchecked((int)0x80070002)) { removed = true; }
             Check(removed, "Durdur, oturumun güvenlik duvarı iznini kaldırır");
         }
         catch (Exception ex)
         {
             results.Add(active?.ProbeStatus ?? "session not created");
-            foreach (var file in Directory.GetFiles(Path.Combine(CompatibilityComponents.Root, "proxifyre", "logs"), "*.txt", SearchOption.AllDirectories))
-                results.AddRange(File.ReadAllLines(file).TakeLast(150).Where(line => !line.Contains("password", StringComparison.OrdinalIgnoreCase) && !line.Contains("username", StringComparison.OrdinalIgnoreCase)));
+            string logs = Path.Combine(CompatibilityComponents.Root, "proxifyre", "logs");
+            if (Directory.Exists(logs))
+                foreach (var file in Directory.GetFiles(logs, "*.txt", SearchOption.AllDirectories))
+                    results.AddRange(File.ReadAllLines(file).TakeLast(40).Where(line => !line.Contains("password", StringComparison.OrdinalIgnoreCase) && !line.Contains("username", StringComparison.OrdinalIgnoreCase)));
             results.Add(ex.ToString()); throw;
         }
         finally

@@ -17,9 +17,9 @@ public partial class App : Application
         try
         {
             if (e.Args.Length == 1 && e.Args[0] == "--test-child") { await Task.Delay(60000); Shutdown(); return; }
-            if (e.Args.Length == 2 && e.Args[0] == "--preview-apps")
+            if (e.Args.Length >= 2 && e.Args[0] == "--preview-apps")
             {
-                var apps = new AppsWindow(Domains.Defaults); apps.Left = -10000; apps.Top = -10000; apps.Show();
+                var apps = new AppsWindow(Domains.Defaults); if (e.Args.Length >= 3 && e.Args[2] == "compact") { apps.Width = 540; apps.Height = 640; } apps.Left = -10000; apps.Top = -10000; apps.Show();
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle); apps.UpdateLayout();
                 var content = (FrameworkElement)apps.Content; var image = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(content);
                 var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image)); using (var file = File.Create(e.Args[1])) png.Save(file);
@@ -51,12 +51,20 @@ public partial class App : Application
                 catch (Exception ex) { AppLog.Write("Test", ex.ToString()); File.WriteAllText(e.Args[1], ex.ToString()); Shutdown(1); }
                 return;
             }
+            if (e.Args.Length == 2 && e.Args[0] == "--ui-test")
+            {
+                var testWindow = new MainWindow(true) { Left = -10000, Top = -10000, ShowInTaskbar = false };
+                MainWindow = testWindow; testWindow.Show();
+                try { await UiSmokeTests.RunAsync(testWindow, e.Args[1]); Shutdown(0); }
+                catch (Exception ex) { File.WriteAllText(e.Args[1], ex.ToString()); Shutdown(1); }
+                return;
+            }
             bool preview = e.Args.Length >= 2 && e.Args[0] == "--preview";
             var window = new MainWindow(preview); MainWindow = window;
             if (preview)
             {
                 if (e.Args.Length >= 3) window.ShowPage(e.Args[2]);
-                if (e.Args.Length >= 4 && e.Args[3] == "compact") { window.Width = 920; window.Height = 740; }
+                if (e.Args.Length >= 4 && e.Args[3] == "compact") { window.Width = 720; window.Height = 660; }
                 window.Left = -10000; window.Top = -10000; window.ShowInTaskbar = false; window.Show();
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle); window.UpdateLayout();
                 var content = (FrameworkElement)window.Content;

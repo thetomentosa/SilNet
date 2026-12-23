@@ -1,17 +1,14 @@
-SilNet 0.3.2
+SilNet 0.4.0 — Yeni cam arayüz
 
-- Varsayılan indirme küçük kurulum paketidir: .NET çalışma zamanı pakete gömülmez.
-- Uyumlu .NET 10 Desktop Runtime yoksa kurulum Microsoft'tan otomatik indirir, SHA-256 bütünlüğünü doğrular ve kurar. Yalnızca Windows yönetici izni onayı gerekebilir.
-- .NET zaten varsa ek indirme yapılmaz. İndirme hatası veya izin iptalinde SilNet dosyaları kurulmadan hata gösterilir.
-- İnternetsiz kurulum için ayrı Full paketi ve tam taşınabilir ZIP sunulur.
-- Küçük ve tam paket aynı uygulamayı günceller; ayarlar korunur. Kaldırma paylaşılan .NET'i silmez.
+- Uygulama, mavi glassmorphism yüzeyler ve sade sol gezinmeyle yeniden tasarlandı.
+- Ana bağlantı, uygulama seçimi, ilk kurulum, test ve ayar ekranları yenilendi.
+- Dar pencerelerde gezinme simgelere dönüşür, bağlantı panelleri alt alta geçer; uygulama listesi iki sütuna uyarlanır.
+- Yeni seçim kutuları, ayar anahtarları, ince kaydırma çubukları ve klavye odakları.
+- GitHub açıklaması, README, ekran görüntüsü, konu etiketleri ve Türkçe/İngilizce tanıtım yenilendi.
+- Küçük kurulum, otomatik .NET hazırlama ve tam internetsiz paket seçenekleri korunur.
 
-İndirmeler:
+**Önerilen:** SilNet-Setup-0.4.0-win-x64.exe
 
-- **Önerilen / küçük kurulum:** SilNet-Setup-0.3.2-win-x64.exe
-- **Tam / internetsiz kurulum:** SilNet-Setup-Full-0.3.2-win-x64.exe
-- **Tam taşınabilir paket:** SilNet-0.3.2-win-x64-portable.zip
+**Tam paket:** SilNet-Setup-Full-0.4.0-win-x64.exe
 
-Küçük paket, .NET eksikse ilk kurulumda ek veri indirir; toplam indirme her bilgisayarda daha az olmayabilir. Tam paket kurulum sırasında .NET indirmez.
-
-Windows 10 2004+ / Windows 11 x64. Ücretsiz; hesap ve abonelik gerekmez. Motor için yönetici izni gerekir. Paket imzasızdır. Her ISS’de erişim veya Discord ses bağlantısı garantisi verilmez.
+Windows 10/11 x64. Ücretsiz ve açık kaynak. Erişim sonuçları sağlayıcıya ve bağlantıya göre değişebilir.

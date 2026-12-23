@@ -1,9 +1,23 @@
 <p align="center"><img src="Assets/SilNet.png" width="96" alt="SilNet kalpli S logosu"></p>
-<h1 align="center">SilNet</h1>
-<p align="center">Ücretsiz, hesapsız Windows bağlantı yardımcısı.</p>
+<h1 align="center">SilNet · Windows için ücretsiz DPI bağlantı yardımcısı</h1>
+<p align="center">Türkiye internet sağlayıcılarına göre profiller · Discord ve Roblox için hedef seçimi · Türkçe glassmorphism arayüz</p>
 <p align="center"><a href="https://github.com/thetomentosa/SilNet/releases/latest">Windows için indir</a> · <a href="https://github.com/thetomentosa/SilNet/issues">Sorun bildir</a></p>
 
-SilNet, Zapret2 motorunu basit bir Türkçe arayüzle yönetir. Sağlayıcını seçip **Bağlan** düğmesine basarsın. Uygulama önce mevcut erişimi kontrol eder, gerekirse sağlayıcına göre sıralanmış yöntemleri dener. Doğrulanan son yöntem o ağ için yalnızca cihazında hatırlanır.
+**SilNet**, Windows 10 ve Windows 11 için geliştirilen ücretsiz, açık kaynaklı bir **DPI bypass / bağlantı yardımcısıdır**. Zapret2 ve WinDivert motorunu Türkçe bir masaüstü arayüzünden yönetir. Türkiye'deki internet sağlayıcılarına göre yöntem sıraları, Discord ve Roblox dahil 14 hizmet için hedef seçimi ve geçici şifreli DNS desteği sunar.
+
+Sağlayıcını seçip **Bağlan** düğmesine bas. SilNet erişimi kontrol eder, gerekirse uygun yöntemleri dener ve doğrulanan son yöntemi bu ağ için cihazında hatırlar.
+
+![SilNet Windows masaüstü uygulaması: mavi glassmorphism arayüz, Türkiye ISS seçimi ve bağlantı düğmesi](docs/preview.png)
+
+### Neler sunar?
+
+- **Sade Windows arayüzü:** mavi cam katmanlar, dar pencerelerde uyarlanan düzen ve azaltılmış hareket tercihine uyan geçişler.
+- **Türkiye ISS profilleri:** Türk Telekom, Superonline, TurkNet, Vodafone Net, Kablonet ve diğer sağlayıcılar için başlangıç sıraları.
+- **14 hizmet seçimi:** Discord, Roblox, Wattpad, YouTube, Instagram ve diğer hedefler; ayrıca özel alan adı ekleme.
+- **İsteğe bağlı şifreli DNS:** seçili alan adlarının sorguları için geçici DoH desteği.
+- **Kolay kurulum:** küçük kurulum eksik .NET'i otomatik hazırlar; tam paket internetsiz kurulur.
+- **GitHub güncelleme bildirimi:** yeni kararlı sürümü uygulamadan kontrol etme ve resmi indirme sayfasına erişim.
+- **Ücretsiz ve hesapsız:** abonelik veya telemetri yok; kullanıcı ayarları yerel tutulur.
 
 > Bütün internet sağlayıcılarında çalışma veya engel aşımı garantisi yoktur. VPN değildir; IP adresini gizlemez.
 
@@ -97,3 +111,25 @@ MIT lisansı yalnızca özgün SilNet koduna uygulanır. Üçüncü taraf bileş
 ## Kaldırma
 
 Windows Yüklü uygulamalar veya SilNet Ayarlar bölümündeki kaldırıcı kullanılabilir. Kaldırıcı kişisel ayar ve günlükleri temizlemeyi ayrıca sorar; sessiz kaldırma bunları korur. Taşınabilir sürümde önce tepsi menüsünden çıkıp klasörü kaldır. SilNet başka programların ortak sürücülerini kaldırmaz.
+
+## Sık sorulan sorular
+
+### SilNet VPN mi?
+
+Hayır. Trafiği bir VPN sunucusuna tünellemez ve IP adresini gizlemez. Yerel Zapret2 / WinDivert motorunu yönetir.
+
+### Discord veya Roblox her sağlayıcıda çalışır mı?
+
+Her bağlantı için garanti verilmez. SilNet seçili hedeflere HTTPS erişimini kontrol eder; bu sonuç Discord ses bağlantısını veya oyun içi trafiği doğrulamaz.
+
+### Küçük kurulum ile tam kurulum arasında ne fark var?
+
+Uygulamanın özellikleri aynıdır. Küçük kurulum .NET 10 Desktop Runtime eksikse otomatik indirip kurar. Tam kurulum çalışma zamanını içerir. Her iki seçenek de ücretsizdir.
+
+### Pingimi düşürür mü?
+
+Ping düşürme veya sıfır gecikme etkisi garantisi yoktur. Uygulamadaki HTTPS yanıt süresi oyun ya da Discord ses pingi ölçümü değildir.
+
+## English overview
+
+SilNet is a free, open-source Windows DPI bypass connection utility with a Turkish desktop interface. It manages Zapret2 and WinDivert, provides ISP-oriented profile ordering for Turkey, selected-domain encrypted DNS, Discord and Roblox target selection, and GitHub release notifications. It is not a VPN and does not hide your IP address. Windows 10/11 x64; small and offline full installers are available in [GitHub Releases](https://github.com/thetomentosa/SilNet/releases/latest).

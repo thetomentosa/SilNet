@@ -25,6 +25,9 @@ try {
         $report = Join-Path $releaseRoot $package.Report
         $test = Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$report+'"')) -WindowStyle Hidden -Wait -PassThru
         if ($test.ExitCode -ne 0) { throw ('Kontroller başarısız: ' + $report) }
+        $uiReport = Join-Path $releaseRoot ('test-results-ui-' + $package.SelfContained + '.json')
+        $uiTest = Start-Process -FilePath $exe -ArgumentList @('--ui-test', ('"'+$uiReport+'"')) -WindowStyle Hidden -Wait -PassThru
+        if ($uiTest.ExitCode -ne 0) { throw ('Arayüz kontrolleri başarısız: ' + $uiReport) }
     }
     $zipPath = Join-Path $releaseRoot ("SilNet-"+$version+'-win-x64-portable.zip')
     Compress-Archive -Path (Join-Path $publishRoot '*') -DestinationPath $zipPath -Force

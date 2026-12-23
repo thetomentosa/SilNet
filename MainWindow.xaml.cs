@@ -42,6 +42,8 @@ public partial class MainWindow : Window
         engine.Log += text => Dispatcher.BeginInvoke(() => AddLog(text));
         engine.Disconnected += () => Dispatcher.BeginInvoke(UpdateState);
         initialized = true; RefreshMemory(); UpdateState();
+        SizeChanged += (_, _) => UpdateResponsiveLayout();
+        Loaded += (_, _) => UpdateResponsiveLayout();
         AddLog("SilNet hazır. DNS ve güvenlik duvarı ayarları değiştirilmedi.");
     }
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -246,9 +248,29 @@ public partial class MainWindow : Window
         catch (Exception ex) { Say(ex.Message, true); }
     }
     private void Defaults_Click(object sender, RoutedEventArgs e) { HostsEditor.Text = string.Join(Environment.NewLine, Domains.Defaults); Say("Varsayılan liste getirildi. Uygulamak için Siteleri kaydet’e bas."); }
+    private void UpdateResponsiveLayout()
+    {
+        bool narrow = ActualWidth < 1040;
+        SidebarColumn.Width = new GridLength(narrow ? 82 : 194);
+        foreach (var label in new FrameworkElement[] { SidebarBrand, SidebarNote, HomeNavLabel, TargetsNavLabel, DiagnosticsNavLabel, SettingsNavLabel })
+            label.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        bool stacked = ActualWidth < 850;
+        HeroColumn.Width = new GridLength(1, GridUnitType.Star);
+        HomeGap.Width = new GridLength(stacked ? 0 : 20);
+        OptionsColumn.Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        Grid.SetColumn(OptionsPanel, stacked ? 0 : 2);
+        Grid.SetRow(OptionsPanel, stacked ? 1 : 0);
+        OptionsPanel.Margin = new Thickness(0, stacked ? 18 : 0, 0, 0);
+        PageTitle.FontSize = narrow ? 23 : 27;
+        PowerOrbit.LayoutTransform = new ScaleTransform(stacked ? 0.78 : 1, stacked ? 0.78 : 1);
+        HeroTitle.FontSize = stacked ? 24 : 28;
+        HeroCard.Padding = stacked ? new Thickness(18) : new Thickness(26, 30, 26, 30);
+    }
     private void Navigate(object sender, RoutedEventArgs e) => ShowPage((string)((Button)sender).Tag);
     internal void ShowPage(string page)
     {
+        PageTitle.Text = page switch { "targets" => "Seçimlerin burada.", "diagnostics" => "Bağlantına yakından bak.", "settings" => "Her şey senin kontrolünde.", _ => "Merhaba, hazırsan başlayalım." };
+        PageEyebrow.Text = page switch { "targets" => "UYGULAMALARIN", "diagnostics" => "BAĞLANTI TESTİ", "settings" => "TERCİHLERİN", _ => "BAĞLANTI ALANIN" };
         HomePage.Visibility = page == "home" ? Visibility.Visible : Visibility.Collapsed;
         TargetsPage.Visibility = page == "targets" ? Visibility.Visible : Visibility.Collapsed;
         DiagnosticsPage.Visibility = page == "diagnostics" ? Visibility.Visible : Visibility.Collapsed;

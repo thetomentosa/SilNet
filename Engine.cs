@@ -78,7 +78,8 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
                 if (msg.Kind == "log") { Log?.Invoke(msg.Text); continue; }
                 if (!ReferenceEquals(connection, current)) continue;
                 if (msg.Kind == "started") { Running = true; DnsSessionId = msg.DnsSession; Proxy = msg.Proxy; }
-                if (msg.Kind is "stopped" or "exited" or "error") { DnsSessionId = ""; Proxy = null; }
+                if (msg.Kind is "stopped" or "exited" or "error") DnsSessionId = "";
+                if (msg.Kind is "stopped" or "paused" or "exited" or "error") Proxy = null;
                 if (msg.Kind is "stopped" or "paused" or "exited" or "error") Running = false;
                 if (msg.Id == current.RequestId) current.Pending?.TrySetResult(msg);
                 if (msg.Kind == "exited") { Log?.Invoke("Motor durdu: " + msg.Text); Disconnected?.Invoke(); }
@@ -90,7 +91,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
             current.Closed = true;
             var error = new IOException("Bağlantı yardımcısı kapandı. Yeniden Bağlan’a basın. Ayrıntı: " + AppLog.DirectoryPath);
             current.Ready.TrySetException(error); current.Pending?.TrySetException(error);
-            if (ReferenceEquals(connection, current)) { Running = false; Disconnected?.Invoke(); }
+            if (ReferenceEquals(connection, current)) { Running = false; Proxy = null; Disconnected?.Invoke(); }
         }
     }
     private async Task<WireMessage> CommandAsync(WireMessage command, TimeSpan? timeout = null)
@@ -208,7 +209,7 @@ public static class EngineWorker
                                 lock (lifetime) { if (ReferenceEquals(compatibility, active)) { Stop(); exited = true; } }
                                 if (exited) await Send(new("exited", "Uyumluluk işlemi durdu."));
                             }
-                            catch (ObjectDisposedException) { }
+                            catch (Exception ex) when (ex is ObjectDisposedException or IOException) { }
                         });
                         continue;
                     }

@@ -43,3 +43,10 @@ https://github.com/dotnet/wpf
 Redistributors must preserve the applicable license notices and supply
 corresponding library sources and build materials as required. The application
 MIT license does not relicense any third-party component.
+Optional Discord compatibility components (downloaded on first use):
+ByeDPI v0.17.3 (MIT): https://github.com/hufrea/byedpi/tree/v0.17.3
+ProxiFyre v2.11.0 (AGPL-3.0): https://github.com/wiresock/proxifyre/tree/v2.11.0
+Windows Packet Filter v3.6.2: https://github.com/wiresock/ndisapi/tree/v3.6.2
+Microsoft Visual C++ Redistributable is subject to Microsoft's own license.
+These are separate, unmodified upstream programs; SilNet's MIT license does not replace their terms.
+

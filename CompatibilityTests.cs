@@ -49,5 +49,37 @@ internal static class CompatibilityTests
         await client.GetStream().WriteAsync(new byte[] { 5, 1, 0 }); byte[] reply = new byte[2]; await client.GetStream().ReadExactlyAsync(reply);
         Check(reply.SequenceEqual(new byte[] { 5, 255 }) && proxy.Connections == 0, "Yerel uyumluluk proxy'si kimliksiz SOCKS istemcisini kabul etmez");
         Check(((IPEndPoint)client.Client.RemoteEndPoint!).Address.MapToIPv4().Equals(IPAddress.Loopback), "Uyumluluk proxy'si yalnızca loopback üzerinde dinler");
+        await RelayAsync();
+        Check(true, "Kimlik doğrulamalı SOCKS oturumu üst proxy ile el sıkışır ve veriyi iki yönde değiştirmeden aktarır");
+    }
+    private static async Task RelayAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)); var ct = timeout.Token;
+        using var upstream = new TcpListener(IPAddress.Loopback, 0); upstream.Start();
+        using var relay = new CompatibilityProxy(((IPEndPoint)upstream.LocalEndpoint).Port);
+        var server = Task.Run(async () =>
+        {
+            using var accepted = await upstream.AcceptTcpClientAsync(ct); var stream = accepted.GetStream();
+            byte[] greeting = new byte[3]; await stream.ReadExactlyAsync(greeting, ct);
+            if (!greeting.SequenceEqual(new byte[] { 5, 1, 0 })) throw new IOException("Upstream greeting");
+            await stream.WriteAsync(new byte[] { 5, 0 }, ct);
+            byte[] connect = new byte[10]; await stream.ReadExactlyAsync(connect, ct);
+            if (!connect.SequenceEqual(new byte[] { 5, 1, 0, 1, 192, 0, 2, 1, 0, 80 })) throw new IOException("Upstream CONNECT");
+            await stream.WriteAsync(new byte[] { 5, 0, 0, 1, 127, 0, 0, 1, 0, 0 }, ct);
+            byte[] payload = new byte[4]; await stream.ReadExactlyAsync(payload, ct);
+            if (!payload.SequenceEqual("ping"u8.ToArray())) throw new IOException("Relay payload");
+            await stream.WriteAsync("pong"u8.ToArray(), ct);
+        }, ct);
+        using var client = new TcpClient(); await client.ConnectAsync(IPAddress.Loopback, relay.Info.Port, ct); var input = client.GetStream();
+        await input.WriteAsync(new byte[] { 5, 1, 2 }, ct); byte[] response = new byte[2]; await input.ReadExactlyAsync(response, ct);
+        if (!response.SequenceEqual(new byte[] { 5, 2 })) throw new IOException("Auth method");
+        byte[] user = Encoding.ASCII.GetBytes(relay.Info.Username), password = Encoding.ASCII.GetBytes(relay.Info.Password);
+        await input.WriteAsync(new byte[] { 1, (byte)user.Length }.Concat(user).Concat(new[] { (byte)password.Length }).Concat(password).ToArray(), ct);
+        await input.ReadExactlyAsync(response, ct); if (!response.SequenceEqual(new byte[] { 1, 0 })) throw new IOException("Auth result");
+        await input.WriteAsync(new byte[] { 5, 1, 0, 1, 192, 0, 2, 1, 0, 80 }, ct);
+        byte[] reply = new byte[10]; await input.ReadExactlyAsync(reply, ct); if (reply[1] != 0) throw new IOException("CONNECT reply");
+        await input.WriteAsync("ping"u8.ToArray(), ct); byte[] result = new byte[4]; await input.ReadExactlyAsync(result, ct);
+        if (!result.SequenceEqual("pong"u8.ToArray()) || relay.Connections != 1) throw new IOException("Relay response");
+        await server;
     }
 }

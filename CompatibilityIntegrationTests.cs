@@ -17,8 +17,8 @@ internal static class CompatibilityIntegrationTests
         if (Directory.Exists(discordRoot)) throw new IOException("Mevcut Discord kurulumu test için kullanılmaz.");
         string fake = Path.Combine(discordRoot, "app-silnet-ci"); Directory.CreateDirectory(fake);
         string other = Path.Combine(Path.GetDirectoryName(destination)!, "remote-play-fixture"); Directory.CreateDirectory(other);
-        string discord = Path.Combine(fake, "Discord.exe"), remote = Path.Combine(other, "RemotePlay.exe");
-        File.Copy(Environment.ProcessPath!, discord); File.Copy(Environment.ProcessPath!, remote);
+        string discord = Path.Combine(fake, "Discord.exe"), remote = Path.Combine(other, "RemotePlay.exe"), game = Path.Combine(other, "SampleGame.exe");
+        File.Copy(Environment.ProcessPath!, discord); File.Copy(Environment.ProcessPath!, remote); File.Copy(Environment.ProcessPath!, game);
         try
         {
             string id = await CompatibilityComponents.DownloadAsync(new Progress<(string Text, double Percent)>(p => { }), default);
@@ -40,6 +40,8 @@ internal static class CompatibilityIntegrationTests
             long routed = session.Connections;
             await Probe(remote, Path.Combine(other, "remote.json"));
             Check(session.Connections == routed, "RemotePlay.exe aynı HTTPS hedefinde normal bağlantıyı kullanır; proxy'ye girmez");
+            await Probe(game, Path.Combine(other, "game.json"));
+            Check(session.Connections == routed, "Özel dışlama listesinde olmayan oyun süreci de doğrudan bağlanır; genel yönlendirme yok");
             await Probe(discord, Path.Combine(other, "discord-sni.json"), sni: true);
             Check(session.Connections > routed, "Discord ClientHello adıyla uygulama içi şifreli DNS yönlendirmesi; normal TLS sertifika doğrulaması korunur");
             Check(!Process.GetProcessesByName("winws2").Any() && !Process.GetProcessesByName("goodbyedpi").Any(), "Uyumluluk oturumunda WinDivert motoru çalıştırılmaz");

@@ -64,6 +64,10 @@ try {
         $process = Start-Process $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
         if ($process.ExitCode -ne 0 -or (Test-Path (Join-Path $target 'SilNet.exe'))) { throw 'Geçici kurulum kaldırılamadı.' }
         $results.Add('PASS: uninstall removes application; shared .NET runtime is not removed')
+        $compatRoot = Join-Path $env:ProgramFiles ('SilNet Compatibility\' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        if (Test-Path -LiteralPath $compatRoot) { throw 'SilNet özel uyumluluk dosyaları kaldırılmadı.' }
+        if (!(Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\drivers\ndisrd.sys'))) { throw 'Paylaşılan Windows Packet Filter sürücüsü kaldırıldı.' }
+        $results.Add('PASS: uninstall removes private compatibility files and preserves the shared packet filter')
     }
     if ($null -ne $settingsBackup) { [IO.File]::WriteAllBytes($settingsPath, $settingsBackup) }
     elseif (Test-Path $settingsPath) { Remove-Item -LiteralPath $settingsPath }

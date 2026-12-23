@@ -74,6 +74,7 @@ public static class SmokeTests
         Check(reply[12] == 192 && reply[16] == 10 && reply[21] == 53 && reply[22] == 0xC4 && reply[23] == 0x50 && reply[28] == 0x12 && reply[29] == 0x34, "DNS yanıtı IP/port yönlerini ve işlem kimliğini korur");
         await UpdateTests.RunAsync(checks);
         await ConnectionTests.RunAsync(checks);
+        await CompatibilityTests.RunAsync(checks);
         checks.Add("NOT RUN: Yönetici izniyle WinDivert yükleme / gerçek ISS erişimi / UDP");
         await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
     }

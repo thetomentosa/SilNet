@@ -63,6 +63,8 @@ Name: "{autodesktop}\SilNet"; Filename: "{app}\SilNet.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\SilNet.exe"; Description: "SilNet’i aç"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\SilNet.exe"; Parameters: "--updated"; Flags: nowait runasoriginaluser; Check: IsUpdateMode
+[UninstallRun]
+Filename: "{app}\SilNet.exe"; Parameters: "--compat-remove"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "SilNetCompatibilityCleanup"
 [Code]
 #include "update-handoff.iss"
 #if FullPackage == "0"

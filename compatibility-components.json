@@ -1,0 +1,56 @@
+[
+  {
+    "Id": "byedpi",
+    "Name": "byedpi-17.3-x86_64-w64.zip",
+    "Url": "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-x86_64-w64.zip",
+    "Size": 69809,
+    "Sha256": "70d2c94147193cb915f9c6eb5144b8d404dacbcfa90bda2383b6b211afafa456",
+    "Files": {
+      "ciadpi.exe": "eb53ceeeb981cc6735ac24bb1e51e725280b86630e80fdf19ddc4ee4a5b54ef4",
+      "byedpi.bat": "984a83f506d81990b89e01ceb3d46e16eb763a93b7f0d2abb2c64a16dc3a6ce9",
+      "service_delete.bat": "2fe3df82e496d8d51ac77d4598bb832320c223491050e13e5d845188deb081cb",
+      "service_install.bat": "b5119c62ae4b9cd6c44f9c30070f24887931635440ccf5a9f8c5b74866479b6a",
+      "service_restart.bat": "072440f7a071f872262452e76ee551970db6278a835a7cafabac5c3f6fe3f5d7"
+    }
+  },
+  {
+    "Id": "proxifyre",
+    "Name": "ProxiFyre-v2.11.0-x64.zip",
+    "Url": "https://github.com/wiresock/proxifyre/releases/download/v2.11.0/ProxiFyre-v2.11.0-x64.zip",
+    "Size": 1906765,
+    "Sha256": "bfa21ffb13a5bf6af9c304d276988b5df0e31ec6f829c87512c4eb88330c7150",
+    "Files": {
+      "app-config.sample.json": "2374fce043dab17e6cd813f83653c4363f22c50e2b6054893361af59953b8ad8",
+      "Newtonsoft.Json.dll": "e1e27af7b07eeedf5ce71a9255f0422816a6fc5849a483c6714e1b472044fa9d",
+      "Newtonsoft.Json.xml": "79ee87d4ede8783461de05b93379d576f6e8575d4ab49359f15897a854b643c4",
+      "NLog.config": "59bab15613e5f02c878c6bd2360f3169d324e888de0dc4645f7c5960012e0da0",
+      "NLog.dll": "4b1d3cf9f1f3c4a6ead141243069162172e9ef48ba1a9bf4f7ccd618b8194b5c",
+      "NLog.xml": "6871374d682e75aff17de2a8626a75e9c75409516f5e7527e9d159c1de6831bb",
+      "ProxiFyre.Configuration.dll": "05c64146b70d6c27fb6f366f4c3ee251f0fc4da197b5099114a2047f27c7c585",
+      "ProxiFyre.exe": "971e6597c107ed06686901ba2f6ad319c3b5c4a57bc841fe17046f39509a07ac",
+      "ProxiFyre.exe.config": "feb7b159597d51a915d659a56599aa74d8b2104056b9e77f7fd9e1992600eeb4",
+      "ProxiFyreUI.exe": "7e30c9d32b08440a6645418bf1259812b17df89c8bb159c159be7effb84a1266",
+      "ProxiFyreUI.exe.config": "104fea6f8c0821cd27e28f0c0cc5f37b7f822168316aa1ae0fdeabbc1e81bf5d",
+      "ProxiFyreUI.Managed.dll": "49b11c39dd77cf0cffbbea3d29cca9d0b7c406b7b1205041576e1deb719495c8",
+      "socksify.dll": "b0f65dbf45b6a41ee0b44027e5646ef0d049fc0cd614fc69ccd485cc7faf04ca",
+      "Topshelf.dll": "bd70a5832124e36840452ff46e442efa0a09a4ceba842aea72c79b2d322d7fe8",
+      "Topshelf.xml": "3b2228b3333c4fd86e29020bc2d77a5260dbf03e911829d6226498ade53c2790"
+    }
+  },
+  {
+    "Id": "driver",
+    "Name": "Windows.Packet.Filter.3.6.2.1.x64.msi",
+    "Url": "https://github.com/wiresock/ndisapi/releases/download/v3.6.2/Windows.Packet.Filter.3.6.2.1.x64.msi",
+    "Size": 819200,
+    "Sha256": "9c388c0b7f189f7fa98720bae2caecf7d64f30910838b80b438ecf8956b8502c",
+    "Files": {}
+  },
+  {
+    "Id": "vcredist",
+    "Name": "VC_redist.x64.exe",
+    "Url": "https://download.visualstudio.microsoft.com/download/pr/0b44c2d1-8944-4834-a01a-c9a225f8088a/CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B/VC_redist.x64.exe",
+    "Size": 25635768,
+    "Sha256": "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b",
+    "Files": {}
+  }
+]

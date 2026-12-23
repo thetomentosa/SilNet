@@ -59,6 +59,7 @@ public sealed class Settings
     public bool AutoUpdates { get; set; } = true;
     public string LastNotifiedUpdate { get; set; } = "";
     public bool Automatic { get; set; } = true;
+    public bool CompatibilityMode { get; set; }
     public bool SecureDns { get; set; } = true;
     public bool UseQuic { get; set; }
     public bool OnboardingComplete { get; set; }
@@ -130,6 +131,10 @@ public static class Diagnostics
         }));
     }
     public static async Task<ProbeResult> ProbeAsync(string host, CancellationToken cancellation = default)
+        => await ProbeCoreAsync(host, cancellation, null);
+    public static async Task<ProbeResult> ProbeThroughProxyAsync(string host, CancellationToken cancellation, System.Net.IWebProxy proxy)
+        => await ProbeCoreAsync(host, cancellation, proxy);
+    private static async Task<ProbeResult> ProbeCoreAsync(string host, CancellationToken cancellation, System.Net.IWebProxy? proxy)
     {
         host = Domains.Normalize(host);
         var watch = Stopwatch.StartNew();
@@ -138,12 +143,16 @@ public static class Diagnostics
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            deadline.CancelAfter(TimeSpan.FromSeconds(8));
-            var addresses = await System.Net.Dns.GetHostAddressesAsync(host, deadline.Token);
-            dnsMilliseconds = watch.ElapsedMilliseconds; dnsCompleted = true;
-            if (addresses.Any(ip => ip.ToString() == "195.175.254.2")) return new(host, false, "DNS engelleme yanıtı algılandı; şifreli DNS gerekli", watch.ElapsedMilliseconds, dnsMilliseconds);
-            using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false };
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12), DefaultRequestVersion = System.Net.HttpVersion.Version11, DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact };
+            deadline.CancelAfter(TimeSpan.FromSeconds(proxy is null ? 8 : 20));
+            if (proxy is null)
+            {
+                var addresses = await System.Net.Dns.GetHostAddressesAsync(host, deadline.Token);
+                dnsMilliseconds = watch.ElapsedMilliseconds; dnsCompleted = true;
+                if (addresses.Any(ip => ip.ToString() == "195.175.254.2")) return new(host, false, "DNS engelleme yanıtı algılandı; şifreli DNS gerekli", watch.ElapsedMilliseconds, dnsMilliseconds);
+            }
+            else dnsCompleted = true; // DNS is resolved inside the selected local SOCKS route, not the system resolver.
+            using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = proxy is not null, Proxy = proxy };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(proxy is null ? 12 : 25), DefaultRequestVersion = System.Net.HttpVersion.Version11, DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact };
             string path = host == "discord.com" ? "/api/v10/gateway" : "/";
             using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + host + path);
             request.Headers.UserAgent.ParseAdd("SilNet/" + Updates.CurrentVersion);

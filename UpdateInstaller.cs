@@ -39,9 +39,10 @@ public static class UpdateInstaller
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromMinutes(10));
         return await DownloadToAsync(client, asset, folder, progress, timeout.Token);
     }
-    internal static async Task<DownloadedUpdate> DownloadToAsync(HttpClient client, UpdateAsset asset, string folder, IProgress<double>? progress, CancellationToken token)
+    internal static async Task<DownloadedUpdate> DownloadToAsync(HttpClient client, UpdateAsset asset, string folder, IProgress<double>? progress, CancellationToken token, Func<Uri, bool>? trusted = null)
     {
-        if (!IsTrustedDownloadHost(asset.Url) || asset.Size <= 0 || asset.Size > MaxBytes ||
+        trusted ??= IsTrustedDownloadHost;
+        if (!trusted(asset.Url) || asset.Size <= 0 || asset.Size > MaxBytes ||
             !System.Text.RegularExpressions.Regex.IsMatch(asset.Sha256, "^[a-f0-9]{64}$") || Path.GetFileName(asset.Name) != asset.Name)
             throw new IOException("Paket bilgisi geçersiz.");
         Directory.CreateDirectory(folder);
@@ -51,7 +52,7 @@ public static class UpdateInstaller
             Uri url = asset.Url;
             for (int redirects = 0; redirects <= 5; redirects++)
             {
-                if (!IsTrustedDownloadHost(url)) throw new IOException("Güvenilmeyen indirme yönlendirmesi.");
+                if (!trusted(url)) throw new IOException("Güvenilmeyen indirme yönlendirmesi.");
                 using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
                 if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
                 {

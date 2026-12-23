@@ -25,6 +25,12 @@ jobs:
       - name: Build, integration tests and installer
         shell: pwsh
         run: ./scripts/build.ps1 -BuildBootstrapTest
+      - name: Verify Discord-only compatibility routing with the real packet filter
+        shell: pwsh
+        run: |
+          $test = Start-Process artifacts/small/SilNet.exe -ArgumentList '--compatibility-ci-test',"$PWD/artifacts/test-results-compatibility.json" -WindowStyle Hidden -Wait -PassThru
+          Get-Content artifacts/test-results-compatibility.json
+          if ($test.ExitCode -ne 0) { throw 'Compatibility routing test failed.' }
       - name: Verify retained DNS session with the real WinDivert driver
         shell: pwsh
         run: |

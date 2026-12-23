@@ -16,6 +16,28 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, error) => { AppLog.Write("Task", error.Exception.ToString()); error.SetObserved(); };
         try
         {
+            if (e.Args.Length == 2 && e.Args[0] is "--compatibility-ci-test" or "--compat-route-probe")
+            {
+                try
+                {
+                    if (e.Args[0] == "--compatibility-ci-test") await CompatibilityIntegrationTests.RunAsync(e.Args[1]);
+                    else await CompatibilityIntegrationTests.RouteProbeAsync(e.Args[1]);
+                    Shutdown(0);
+                }
+                catch { Shutdown(1); }
+                return;
+            }
+            if (e.Args.Length >= 1 && e.Args[0] is "--compat-remove" or "--compat-remove-elevated")
+            {
+                if (!Directory.Exists(CompatibilityComponents.Root)) { Shutdown(); return; }
+                var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                bool admin = new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                if (e.Args[0] == "--compat-remove-elevated" && (e.Args.Length != 2 || e.Args[1] != identity.User!.Value || !admin)) throw new IOException("Kaldırma kimliği doğrulanamadı.");
+                if (admin) { CompatibilityComponents.RemovePrivateFiles(); Shutdown(); return; }
+                var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" };
+                start.ArgumentList.Add("--compat-remove-elevated"); start.ArgumentList.Add(identity.User!.Value);
+                using var child = System.Diagnostics.Process.Start(start)!; await child.WaitForExitAsync(); Shutdown(child.ExitCode); return;
+            }
             if (e.Args.Length == 2 && e.Args[0] == "--native-session-test")
             {
                 try { await NativeSessionTests.RunAsync(e.Args[1]); Shutdown(0); }

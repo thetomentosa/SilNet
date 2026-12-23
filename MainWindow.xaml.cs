@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private bool busy, closing, allowClose, initialized, directAccess, checkingUpdate;
     private bool exitRequested, trayTipShown;
     private bool updating;
+    private bool preparingCompatibility;
     private bool transportOnly, connectionWanted, networkPending, networkSettled = true;
     private long networkGeneration;
     private string lastNetwork = "";
@@ -41,7 +42,7 @@ public partial class MainWindow : Window
         ProfileDetail.Text = Profile.Find(settings.ProfileId).Detail;
         ProviderDetail.Text = Provider.Find(settings.ProviderId).Category;
         AutomaticCheck.IsChecked = settings.Automatic; AutoUpdatesCheck.IsChecked = settings.AutoUpdates;
-        SecureDnsCheck.IsChecked = settings.SecureDns; QuicCheck.IsChecked = settings.UseQuic;
+        CompatibilityCheck.IsChecked = settings.CompatibilityMode; SecureDnsCheck.IsChecked = settings.SecureDns; QuicCheck.IsChecked = settings.UseQuic;
         HostsEditor.Text = string.Join(Environment.NewLine, settings.Hosts);
         SetServiceChips(); VersionText.Text = "SilNet " + Updates.CurrentVersion + " · Windows x64";
         NetworkLabel.Text = LocalNetwork.Label;
@@ -108,6 +109,10 @@ public partial class MainWindow : Window
     private void UpdateState()
     {
         bool active = engine.Running;
+        ModeStatus.Text = settings.CompatibilityMode ? "Discord uyumluluk modu" : "Standart bağlantı modu";
+        CompatibilityStatus.Text = CompatibilityComponents.Ready ? (CompatibilityComponents.RestartPending ? "Bileşenler kuruldu · Windows yeniden başlatılmalı" : "Bileşenler hazır") : "İlk kullanımda doğrulanmış bileşenler otomatik indirilip kurulur.";
+        CompatibilityCheck.IsEnabled = !busy && !active;
+
         StateLabel.Text = busy ? "BAĞLANTI KONTROL EDİLİYOR" : active ? "SILNET ETKİN" : directAccess ? "ERİŞİM AÇIK" : transportOnly ? "SUNUCU YANITI ALINDI" : "BAĞLANTI KAPALI";
         StateChip.Background = new SolidColorBrush(active || directAccess ? Color.FromRgb(232, 246, 244) : Color.FromRgb(238, 242, 248));
         StateDot.Fill = new SolidColorBrush(active || directAccess ? Color.FromRgb(38, 150, 136) : Color.FromRgb(145, 160, 183));
@@ -118,14 +123,23 @@ public partial class MainWindow : Window
         ConnectionHint.Text = active ? Profile.Find(settings.ProfileId).Name + " · Tepside çalışmaya devam eder." : "Başlatırken Windows izin ister.";
         MotorStatus.Text = active ? "Çalışıyor · " + Profile.Find(settings.ProfileId).Name : "Kapalı";
         DnsStatus.Text = active && settings.SecureDns ? "Seçili sitelerde şifreli DNS" : "Kalıcı DNS ayarın korunur";
-        ConnectButton.IsEnabled = VerifyButton.IsEnabled = DiagTestButton.IsEnabled = !busy;
+        ConnectButton.IsEnabled = VerifyButton.IsEnabled = DiagTestButton.IsEnabled = !busy && !preparingCompatibility;
         ProviderPicker.IsEnabled = AutomaticCheck.IsEnabled = SaveHostsButton.IsEnabled = DefaultHostsButton.IsEnabled = HostsEditor.IsEnabled = !busy && !active;
         ProfilePicker.IsEnabled = !busy && !active && !settings.Automatic;
         SecureDnsCheck.IsEnabled = QuicCheck.IsEnabled = !busy && !active;
         DiscordChip.IsEnabled = RobloxChip.IsEnabled = WattpadChip.IsEnabled = !busy && !active;
+        if (settings.CompatibilityMode)
+        {
+            ProviderPicker.IsEnabled = AutomaticCheck.IsEnabled = ProfilePicker.IsEnabled = false;
+            SecureDnsCheck.IsEnabled = QuicCheck.IsEnabled = DiscordChip.IsEnabled = RobloxChip.IsEnabled = WattpadChip.IsEnabled = false;
+            ConnectionHint.Text = "Yalnızca Discord TCP · ses/oyun UDP doğrudan";
+            MotorStatus.Text = active ? "ByeDPI + uygulama yönlendirme" : "Kapalı";
+            DnsStatus.Text = active ? "Discord'a özel şifreli çözümleme" : "Sistem DNS ayarın korunur";
+            if (!busy) { HeroTitle.Text = active ? "Discord ayrı yolda." : "Discord ve oyunlar birlikte."; HeroDescription.Text = "Remote Play ve diğer oyunlar normal bağlantıda.\nDiscord için Bağlan'a bas."; }
+        }
         BusyProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         NetworkLabel.Text = LocalNetwork.Label;
-        if (trayConnect is not null) { trayConnect.Enabled = !busy; trayConnect.Text = active ? "Bağlantıyı durdur" : "Bağlan"; }
+        if (trayConnect is not null) { trayConnect.Enabled = !busy && !preparingCompatibility; trayConnect.Text = active ? "Bağlantıyı durdur" : "Bağlan"; }
         if (!preview && SystemParameters.ClientAreaAnimation)
         {
             PowerHalo.BeginAnimation(OpacityProperty, busy || active ? new DoubleAnimation(0.3, 0.85, TimeSpan.FromSeconds(1.4)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever } : null);
@@ -133,6 +147,7 @@ public partial class MainWindow : Window
     }
     private void RefreshMemory()
     {
+        if (settings.CompatibilityMode) { MemoryLabel.Text = "Discord klasörleri yönlendirilir. Oyunlar, Remote Play ve sistem DNS ayarları bu listeye dahil değildir."; return; }
         var key = LocalNetwork.Key(settings.ProviderId);
         MemoryLabel.Text = settings.Networks.TryGetValue(key, out var memory)
             ? $"Son doğrulama: {memory.CheckedAt.LocalDateTime:dd.MM HH:mm}\n{Profile.Find(memory.ProfileId).Name} · Yalnızca bu cihazda."
@@ -140,7 +155,7 @@ public partial class MainWindow : Window
     }
     private async Task RunUi(Func<CancellationToken, Task> action, bool cancellable = false)
     {
-        if (busy || closing) return;
+        if (busy || closing || preparingCompatibility) return;
         busy = true; cancellation = new(); UpdateState();
         FeedbackBanner.Visibility = Visibility.Collapsed;
         CancelButton.IsEnabled = true; CancelButton.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
@@ -156,6 +171,12 @@ public partial class MainWindow : Window
         if (engine.Running) { connectionWanted = false; await engine.StopAsync(); Say("SilNet durduruldu. Ağ ayarların aynı kaldı."); return; }
         connectionWanted = true; networkPending = false;
         if (!LocalNetwork.Capture().Connected) { Say("Ağ bağlantısı yok. Bağlantı geri geldiğinde yeniden kontrol edilecek."); return; }
+        if (settings.CompatibilityMode)
+        {
+            if (!CompatibilityComponents.Ready && new CompatibilitySetupWindow(engine) { Owner = this }.ShowDialog() != true) { connectionWanted = false; return; }
+            if (CompatibilityComponents.RestartPending) { connectionWanted = false; Say("Bileşenler kuruldu. Windows'u yeniden başlattıktan sonra Bağlan'a bas.", true); return; }
+            await engine.StartCompatibilityAsync(); token.ThrowIfCancellationRequested(); await ProbeAndRemember(token); return;
+        }
         await EngineIntegrity.VerifyAsync(); token.ThrowIfCancellationRequested();
         if (settings.Automatic) await FindWorkingProfile(token);
         else
@@ -166,14 +187,15 @@ public partial class MainWindow : Window
             await ProbeAndRemember(token);
         }
     }, true);
-    private string[] TestHosts() => TargetService.TestTargets(settings.Hosts).Select(x => x.Host).ToArray();
+    private string[] TestHosts() => settings.CompatibilityMode ? ["discord.com"] : TargetService.TestTargets(settings.Hosts).Select(x => x.Host).ToArray();
     private async Task<ProbeResult[]> ProbeAll(CancellationToken token)
         => await ProbeHosts(TestHosts(), token);
     private async Task<ProbeResult[]> ProbeHosts(string[] hosts, CancellationToken token)
     {
         long generation = networkGeneration; string network = LocalNetwork.Key(settings.ProviderId);
         var progress = new Progress<(int Done, int Total)>(p => { if (busy && !closing) Notice.Text = $"HTTPS kontrolü · {p.Done}/{p.Total} hedef tamamlandı"; });
-        var results = await Diagnostics.ProbeManyAsync(hosts, token, progress);
+        var proxy = engine.Proxy?.CreateProxy();
+        var results = await Diagnostics.ProbeManyAsync(hosts, token, progress, proxy is null ? null : (host, ct) => Diagnostics.ProbeThroughProxyAsync(host, ct, proxy));
         if (generation != networkGeneration || network != LocalNetwork.Key(settings.ProviderId)) throw new OperationCanceledException("Test sırasında ağ değişti.");
         var names = TargetService.TestTargets(settings.Hosts).ToDictionary(x => x.Host, x => x.Name, StringComparer.OrdinalIgnoreCase);
         results = results.Select(x => x with { Name = names.GetValueOrDefault(x.Host, x.Host) }).ToArray();
@@ -191,8 +213,8 @@ public partial class MainWindow : Window
     private async Task ProbeAndRemember(CancellationToken token)
     {
         string network = LocalNetwork.Key(settings.ProviderId); var results = await ProbeAll(token);
-        if (engine.Running) Remember(results, network);
-        else { directAccess = results.All(x => x.Success); transportOnly = !directAccess && results.All(x => x.TransportReachable); }
+        if (engine.Running && !settings.CompatibilityMode) Remember(results, network);
+        if (!engine.Running) { directAccess = results.All(x => x.Success); transportOnly = !directAccess && results.All(x => x.TransportReachable); }
         Say($"HTTPS kontrolü: {results.Count(x => x.Success)}/{results.Length} site yanıt verdi. Ayrıntılar Tanılama’da.");
     }
     private async Task FindWorkingProfile(CancellationToken token)
@@ -264,6 +286,7 @@ public partial class MainWindow : Window
     }
     private void MoreApps_Click(object sender, RoutedEventArgs e)
     {
+        if (settings.CompatibilityMode) { Say("Uyumluluk modu yalnızca Discord içindir. Diğer uygulama seçimleri standart modda kullanılır."); return; }
         if (busy || engine.Running) { Say("Uygulama seçimini değiştirmek için önce bağlantıyı durdur."); return; }
         var apps = new AppsWindow(settings.Hosts) { Owner = this };
         if (apps.ShowDialog() != true) return;
@@ -277,6 +300,28 @@ public partial class MainWindow : Window
         catch (Exception ex) { Say(ex.Message, true); }
     }
     private void Defaults_Click(object sender, RoutedEventArgs e) { HostsEditor.Text = string.Join(Environment.NewLine, Domains.Defaults); Say("Varsayılan liste getirildi. Uygulamak için Siteleri kaydet’e bas."); }
+    private void CompatibilityMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!initialized) return;
+        if (busy || engine.Running) { initialized = false; CompatibilityCheck.IsChecked = settings.CompatibilityMode; initialized = true; Say("Modu değiştirmek için önce bağlantıyı durdur."); return; }
+        settings.CompatibilityMode = CompatibilityCheck.IsChecked == true;
+        connectionWanted = networkPending = directAccess = transportOnly = false;
+        TrySave(); UpdateState(); RefreshMemory();
+    }
+    private void CompatibilitySetup_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || engine.Running) { Say("Önce bağlantıyı durdur."); return; }
+        connectionWanted = false;
+        preparingCompatibility = true; UpdateState();
+        try { new CompatibilitySetupWindow(engine) { Owner = this }.ShowDialog(); }
+        finally { preparingCompatibility = false; UpdateState(); }
+    }
+    private async void CompatibilityRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || engine.Running) { Say("Önce bağlantıyı durdur."); return; }
+        connectionWanted = false;
+        await RunUi(async _ => { await engine.RemoveCompatibilityAsync(); Say("SilNet'e ait uyumluluk dosyaları kaldırıldı. Paylaşılan Windows Packet Filter ve VC++ bileşenleri korunur."); });
+    }
     private void NetworkChanging()
     {
         if (closing || LocalNetwork.Capture().Fingerprint == lastNetwork) return;
@@ -298,7 +343,12 @@ public partial class MainWindow : Window
                 directAccess = transportOnly = false;
                 if (!LocalNetwork.Capture().Connected) { Say("Ağ bağlantısı kesildi. Bağlantı geri geldiğinde yeniden kontrol edilecek."); return; }
                 Say("Ağ değişti. Seçili uygulamalar yeni bağlantıda yeniden doğrulanıyor…");
-                if (settings.Automatic) await FindWorkingProfile(token);
+                if (settings.CompatibilityMode)
+                {
+                    if (!CompatibilityComponents.Ready || CompatibilityComponents.RestartPending) { Say("Uyumluluk bileşenlerini hazırla ve gerekiyorsa Windows'u yeniden başlat."); return; }
+                    await engine.StartCompatibilityAsync(); await ProbeAndRemember(token);
+                }
+                else if (settings.Automatic) await FindWorkingProfile(token);
                 else
                 {
                     await engine.StartAsync(settings.ProfileId, settings.Hosts, settings.SecureDns, settings.UseQuic);
@@ -382,7 +432,7 @@ public partial class MainWindow : Window
     }
     private async Task OfferUpdateAsync()
     {
-        if (updating || closing || release?.Newer != true) return;
+        if (updating || preparingCompatibility || closing || release?.Newer != true) return;
         if (busy) { Say("Mevcut bağlantı işlemi tamamlanınca güncelleyebilirsin."); return; }
         updating = true;
         try

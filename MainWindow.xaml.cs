@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     private ReleaseInfo? release;
     private bool busy, closing, allowClose, initialized, directAccess, checkingUpdate;
     private bool exitRequested, trayTipShown;
+    private bool updating;
+    private System.Windows.Threading.DispatcherTimer? updateTimer;
     private Forms.NotifyIcon? tray;
     private Forms.ToolStripMenuItem? trayConnect;
     private static readonly Dictionary<string, string[]> ServiceHosts = new()
@@ -66,6 +68,12 @@ public partial class MainWindow : Window
                 slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(9, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new QuadraticEase() });
             }
             if (!settings.OnboardingComplete) RunSetup();
+        }
+        if (!preview)
+        {
+            updateTimer = new() { Interval = TimeSpan.FromHours(4) };
+            updateTimer.Tick += async (_, _) => { if (!closing && !updating && settings.AutoUpdates) await CheckUpdates(false); };
+            updateTimer.Start();
         }
         if (!preview && settings.AutoUpdates) { await Task.Delay(1500); if (!closing && settings.AutoUpdates) await CheckUpdates(false); }
     }
@@ -297,8 +305,14 @@ public partial class MainWindow : Window
             release = await Updates.CheckAsync();
             if (release?.Newer == true)
             {
-                UpdatePill.Content = "Yeni sürüm: " + release.Version + "  ↗"; UpdatePill.Background = new SolidColorBrush(Color.FromRgb(231, 239, 255));
-                if (manual) { FeedbackText.Text = "Yeni sürüm hazır: " + release.Version + ". Resmî indirme sayfası açılıyor."; Updates.OpenRelease(release); }
+                UpdatePill.Content = "Güncelle · " + release.Version; UpdatePill.Background = new SolidColorBrush(Color.FromRgb(231, 239, 255));
+                FeedbackBanner.Visibility = Visibility.Visible;
+                FeedbackText.Text = "SilNet " + release.Version + " hazır. Güncelle düğmesinden indirip kurabilirsin; ayarların korunur.";
+                if (!manual && Updates.ShouldNotify(release, settings.LastNotifiedUpdate) && tray is not null)
+                {
+                    tray.ShowBalloonTip(6000, "SilNet güncellemesi hazır", release.Version + " yayımlandı. İndirip güncellemek için tıkla.", Forms.ToolTipIcon.Info);
+                    settings.LastNotifiedUpdate = release.Version; TrySave();
+                }
             }
             else
             {
@@ -311,7 +325,31 @@ public partial class MainWindow : Window
     }
     private async void Update_Click(object sender, RoutedEventArgs e)
     {
-        if (release?.Newer == true) { Updates.OpenRelease(release); return; } await CheckUpdates(true);
+        if (checkingUpdate || updating || closing) return;
+        if (release?.Newer != true) await CheckUpdates(true);
+        if (release?.Newer == true) await OfferUpdateAsync();
+    }
+    private async Task OfferUpdateAsync()
+    {
+        if (updating || closing || release?.Newer != true) return;
+        if (busy) { Say("Mevcut bağlantı işlemi tamamlanınca güncelleyebilirsin."); return; }
+        updating = true;
+        try
+        {
+            var dialog = new UpdateWindow(release) { Owner = this };
+            if (dialog.ShowDialog() != true || dialog.Downloaded is null) return;
+            IsEnabled = false; settings.Save();
+            if (engine.Running) await engine.StopAsync();
+            await UpdateInstaller.StartAsync(dialog.Downloaded, dialog.Target);
+            updateTimer?.Stop(); RequestExit();
+        }
+        catch (Exception ex) { AppLog.Write("Update install", ex.ToString()); Say("Güncelleme başlatılamadı. Mevcut sürümün korunuyor. " + ex.Message, true); }
+        finally { updating = false; if (!closing) { IsEnabled = true; UpdateState(); } }
+    }
+    internal void ShowUpdateResult(bool success)
+    {
+        FeedbackBanner.Visibility = Visibility.Visible;
+        FeedbackText.Text = success ? "SilNet " + Updates.CurrentVersion + " sürümüne güncellendi. Ayarların hazır." : "Güncelleme tamamlanamadı. Mevcut sürümün yeniden açıldı; tekrar deneyebilirsin.";
     }
     private void UpdatePreference_Changed(object sender, RoutedEventArgs e) { if (!initialized) return; settings.AutoUpdates = AutoUpdatesCheck.IsChecked == true; TrySave(); }
     private void SecureDns_Changed(object sender, RoutedEventArgs e) { if (!initialized) return; settings.SecureDns = SecureDnsCheck.IsChecked == true; TrySave(); }
@@ -338,6 +376,7 @@ public partial class MainWindow : Window
         menu.Items.Add("Çıkış", null, (_, _) => Dispatcher.Invoke(RequestExit));
         tray = new Forms.NotifyIcon { Text = "SilNet · Bağlantı yardımcısı", Icon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
+        tray.BalloonTipClicked += async (_, _) => { ShowFromTray(); if (release?.Newer == true) await OfferUpdateAsync(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) HideToTray(); };
         Application.Current.SessionEnding += (_, _) => { exitRequested = true; };
     }
@@ -368,7 +407,7 @@ public partial class MainWindow : Window
     {
         if (!exitRequested && !preview) { e.Cancel = true; HideToTray(); return; }
         if (allowClose) return; e.Cancel = true; if (closing) return;
-        closing = true; cancellation?.Cancel(); IsEnabled = false; await Task.Yield();
+        closing = true; updateTimer?.Stop(); cancellation?.Cancel(); IsEnabled = false; await Task.Yield();
         while (busy) await Task.Delay(100);
         await engine.DisposeAsync(); if (tray is not null) { tray.Visible = false; tray.Dispose(); tray = null; } allowClose = true; Close(); Application.Current.Shutdown();
     }

@@ -16,6 +16,17 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, error) => { AppLog.Write("Task", error.Exception.ToString()); error.SetObserved(); };
         try
         {
+            if (e.Args.Length == 2 && e.Args[0] == "--update-info")
+            {
+                File.WriteAllText(e.Args[1], System.Text.Json.JsonSerializer.Serialize(UpdateInstaller.CurrentTarget())); Shutdown(); return;
+            }
+            if (e.Args.Length == 2 && e.Args[0] == "--test-update-parent")
+            {
+                using var parentMutex = new Mutex(true, "SilNet.UI", out bool created);
+                if (!created) { Shutdown(1); return; }
+                File.WriteAllText(e.Args[1], Environment.ProcessId.ToString()); await Task.Delay(4000);
+                parentMutex.ReleaseMutex(); Shutdown(); return;
+            }
             if (e.Args.Length == 1 && e.Args[0] == "--test-child") { await Task.Delay(60000); Shutdown(); return; }
             if (e.Args.Length >= 2 && e.Args[0] == "--preview-apps")
             {
@@ -76,6 +87,8 @@ public partial class App : Application
             instance = new Mutex(true, "SilNet.UI", out bool firstInstance);
             if (!firstInstance) { MessageBox.Show("SilNet zaten açık. Görev çubuğundaki SilNet penceresini kullanabilirsin.", "SilNet"); Shutdown(); return; }
             window.Show();
+            if (e.Args.Contains("--updated")) window.ShowUpdateResult(true);
+            else if (e.Args.Contains("--update-failed")) window.ShowUpdateResult(false);
         }
         catch (Exception ex) { AppLog.Write("Startup", ex.ToString()); MessageBox.Show("SilNet açılamadı: " + ex.Message + "\n\nGünlük: " + AppLog.DirectoryPath, "SilNet"); Shutdown(1); }
     }

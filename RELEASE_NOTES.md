@@ -1,14 +1,15 @@
-SilNet 0.4.0 — Yeni cam arayüz
+SilNet 0.5.0 — Uygulamadan indir ve güncelle
 
-- Uygulama, mavi glassmorphism yüzeyler ve sade sol gezinmeyle yeniden tasarlandı.
-- Ana bağlantı, uygulama seçimi, ilk kurulum, test ve ayar ekranları yenilendi.
-- Dar pencerelerde gezinme simgelere dönüşür, bağlantı panelleri alt alta geçer; uygulama listesi iki sütuna uyarlanır.
-- Yeni seçim kutuları, ayar anahtarları, ince kaydırma çubukları ve klavye odakları.
-- GitHub açıklaması, README, ekran görüntüsü, konu etiketleri ve Türkçe/İngilizce tanıtım yenilendi.
-- Küçük kurulum, otomatik .NET hazırlama ve tam internetsiz paket seçenekleri korunur.
+- Güncelle düğmesi doğru kurulum paketini indirir; boyut ve SHA-256 bütünlüğünü doğrular.
+- Kurulum uygulamanın kapanmasını bekler, aynı klasöre günceller ve SilNet'i yeniden açar. Ayarlar korunur.
+- Yeni sürüm için Windows tepsi bildirimi ve uygulama içi bilgi; sürüm başına bildirim tekrarı önlenir.
+- Açılışta ve dört saatte bir otomatik sürüm kontrolü.
+- İptal/indirme hatası mevcut uygulamayı kapatmaz; eksik veya değiştirilmiş paket çalıştırılmaz.
+- Taşınabilir kopyada normal kuruluma geçiş açıkça belirtilir ve kullanıcı onayıyla yapılır.
 
-**Önerilen:** SilNet-Setup-0.4.0-win-x64.exe
+**Önemli geçiş:** 0.4.0 ve önceki sürümlerde indirme/kurma özelliği bulunmadığından bu sürümü bir kez kurulum dosyasından yükleyin. Sonraki sürümler uygulamanın Güncelle düğmesinden kurulabilir.
 
-**Tam paket:** SilNet-Setup-Full-0.4.0-win-x64.exe
+Önerilen: SilNet-Setup-0.5.0-win-x64.exe
+Tam paket: SilNet-Setup-Full-0.5.0-win-x64.exe
 
-Windows 10/11 x64. Ücretsiz ve açık kaynak. Erişim sonuçları sağlayıcıya ve bağlantıya göre değişebilir.
+Windows 10/11 x64. Ücretsiz ve açık kaynak.

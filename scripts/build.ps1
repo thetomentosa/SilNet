@@ -28,6 +28,9 @@ try {
         $uiReport = Join-Path $releaseRoot ('test-results-ui-' + $package.SelfContained + '.json')
         $uiTest = Start-Process -FilePath $exe -ArgumentList @('--ui-test', ('"'+$uiReport+'"')) -WindowStyle Hidden -Wait -PassThru
         if ($uiTest.ExitCode -ne 0) { throw ('Arayüz kontrolleri başarısız: ' + $uiReport) }
+        $modeReport = Join-Path $releaseRoot ('test-results-mode-' + $package.SelfContained + '.json')
+        $modeTest = Start-Process -FilePath $exe -ArgumentList @('--update-info', ('"'+$modeReport+'"')) -WindowStyle Hidden -Wait -PassThru
+        if ($modeTest.ExitCode -ne 0 -or (Get-Content $modeReport -Raw | ConvertFrom-Json).FullPackage -ne ($package.SelfContained -eq 'true')) { throw 'Güncelleme paket türü yanlış algılandı.' }
     }
     $zipPath = Join-Path $releaseRoot ("SilNet-"+$version+'-win-x64-portable.zip')
     Compress-Archive -Path (Join-Path $publishRoot '*') -DestinationPath $zipPath -Force

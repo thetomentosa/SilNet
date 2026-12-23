@@ -48,6 +48,7 @@ CloseApplications=yes
 RestartApplications=no
 AppMutex=SilNet.UI
 SetupLogging=yes
+SetupMutex=SilNet.Setup
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -61,7 +62,9 @@ Name: "{userprograms}\SilNet"; Filename: "{app}\SilNet.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\SilNet"; Filename: "{app}\SilNet.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\SilNet.exe"; Description: "SilNet’i aç"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SilNet.exe"; Parameters: "--updated"; Flags: nowait runasoriginaluser; Check: IsUpdateMode
 [Code]
+#include "update-handoff.iss"
 #if FullPackage == "0"
 #include "dotnet-bootstrap.iss"
 #endif

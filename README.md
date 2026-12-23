@@ -63,9 +63,13 @@ Ayarlar `%LOCALAPPDATA%\SilNet\settings.json`, günlükler `%LOCALAPPDATA%\SilNe
 
 ## Güncellemeler
 
-SilNet açılışta ve elle kontrol istendiğinde yalnızca **thetomentosa/SilNet** deposunun son kararlı GitHub Release bilgisini kontrol eder. Yeni sürüm varsa üstteki düğmede gösterir. Düğme resmî yayın sayfasını açar; yeni kurulum paketini indirip çalıştırarak aynı kurulumun üzerine güncelleyebilirsin. Yerel ayarlar korunur. Habersiz indirme, dosya değiştirme veya otomatik EXE çalıştırma yapmaz.
+SilNet açılışta, dört saatte bir ve elle istendiğinde yalnızca **thetomentosa/SilNet** deposunun son kararlı yayınını kontrol eder. Yeni sürüm için düğme, uygulama içi bilgi ve sürüm başına bir Windows tepsi bildirimi gösterir. Bildirime tıklamak güncelleme ekranını açar; Windows bildirim ayarları bildirimin görünmesini etkileyebilir.
 
-Otomatik kontrol **Ayarlar** bölümünden kapatılabilir. GitHub erişilemiyorsa bağlantı motorunun çalışmasını engellemez. Yeni sürümler için proje `Version` değeri ve `vX.Y.Z` Git etiketi aynı olmalıdır; release iş akışı bunu denetler.
+**Güncelle → İndir ve güncelle**: mevcut paket türüne uygun kurulum indirilir. Beklenen boyut ve GitHub yayınındaki SHA-256 özeti doğrulanır; yalnızca resmî depo bağlantısı ve izin verilen GitHub HTTPS dağıtım sunucuları kabul edilir. Doğrulanan kurulum SilNet'in kapanmasını bekler, aynı klasöre günceller ve uygulamayı yeniden açar. Yerel ayarlar korunur. İndirme hatası/iptalinde mevcut uygulama çalışmaya devam eder; yarım dosya çalıştırılmaz. Bilgisayar otomatik yeniden başlatılmaz.
+
+Taşınabilir kopyada güncelleme ekranı normal kuruluma geçileceğini açıklar ve onay ister. Yeni sürüm standart kullanıcı kurulumuna geçer; önceki taşınabilir klasör korunur. Güncellenen sürüm kısayoldan açılır.
+
+Bu özellik **0.5.0 ve sonrasında** bulunur. Önceki sürümler yalnızca yayın sayfasını açabildiğinden 0.5.0'a ilk geçiş kurulum paketiyle yapılmalıdır. Güncelleme kontrolü Ayarlar'dan kapatılabilir. İndirilen paketler ve kurulum günlüğü `%LOCALAPPDATA%\SilNet\updates` altındadır. SHA-256 doğrulaması dosya bütünlüğünü denetler; yayın kaynağı GitHub hesabı ve HTTPS güvenine dayanır.
 
 ## Kapsam
 

@@ -57,6 +57,7 @@ public sealed class Settings
     public string ProfileId { get; set; } = "overlap";
     public string ProviderId { get; set; } = "auto";
     public bool AutoUpdates { get; set; } = true;
+    public string LastNotifiedUpdate { get; set; } = "";
     public bool Automatic { get; set; } = true;
     public bool SecureDns { get; set; } = true;
     public bool UseQuic { get; set; }

@@ -40,6 +40,7 @@ internal static class UiSmokeTests
                 }
                 if (page == "settings")
                 {
+                    Check(Element("CompatibilityCheck").IsVisible && Element("CompatibilityCheck").ActualWidth > 180, $"{size.Item1}px: Discord compatibility control is visible and usable");
                     var scroll = (ScrollViewer)window.FindName("PageScroll");
                     scroll.ScrollToBottom();
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);

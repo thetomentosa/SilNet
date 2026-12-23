@@ -62,7 +62,13 @@ internal static class CompatibilityIntegrationTests
     {
         using var client = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(20) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("SilNet-compatibility-CI");
-        using var response = await client.GetAsync("https://api.github.com/repos/thetomentosa/SilNet");
+        // Installing an NDIS filter rebinds the virtual NIC. Wait for ordinary
+        // networking to recover before attributing an outage to proxy routing.
+        for (int attempt = 0; ; attempt++)
+        {
+            try { using var response = await client.GetAsync("https://api.github.com/repos/thetomentosa/SilNet"); return; }
+            catch (Exception ex) when (attempt < 11 && ex is System.Net.Http.HttpRequestException or TaskCanceledException) { await Task.Delay(5000); }
+        }
     }
     internal static async Task RouteProbeAsync(string destination, bool sni = false)
     {

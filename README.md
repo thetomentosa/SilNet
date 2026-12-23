@@ -15,8 +15,9 @@ Sağlayıcını seçip **Bağlan** düğmesine bas. SilNet erişimi kontrol eder
 - **Türkiye ISS profilleri:** Türk Telekom, Superonline, TurkNet, Vodafone Net, Kablonet ve diğer sağlayıcılar için başlangıç sıraları.
 - **14 hizmet seçimi:** Discord, Roblox, Wattpad, YouTube, Instagram ve diğer hedefler; ayrıca özel alan adı ekleme.
 - **İsteğe bağlı şifreli DNS:** seçili alan adlarının sorguları için geçici DoH desteği.
+- **Discord uyumluluk modu:** yalnızca Discord'un TCP bağlantılarını yerel ByeDPI + ProxiFyre üzerinden yönlendirir; oyunlar, Remote Play ve UDP doğrudan kalır.
 - **Kolay kurulum:** küçük kurulum eksik .NET'i otomatik hazırlar; tam paket internetsiz kurulur.
-- **GitHub güncelleme bildirimi:** yeni kararlı sürümü uygulamadan kontrol etme ve resmi indirme sayfasına erişim.
+- **GitHub güncelleme bildirimi:** yeni kararlı sürümü haber verir; paketi indirip doğrular ve ayarlarını koruyarak günceller.
 - **Ücretsiz ve hesapsız:** abonelik veya telemetri yok; kullanıcı ayarları yerel tutulur.
 
 > Bütün internet sağlayıcılarında çalışma veya engel aşımı garantisi yoktur. VPN değildir; IP adresini gizlemez.
@@ -35,6 +36,19 @@ Sağlayıcını seçip **Bağlan** düğmesine bas. SilNet erişimi kontrol eder
 Taşınabilir ZIP de tam pakettir. Tamamını aynı klasöre çıkarıp `SilNet.exe` dosyasını aç. EXE’yi tek başına başka yere taşıma: `engines` klasörü de gereklidir. Son kullanıcıya Inno Setup veya SDK gerekmez. Hesap, abonelik ve ücretli hizmet yoktur.
 
 Windows 10 2004 veya sonrası / Windows 11, **x64** gerektirir. ARM64 desteklenmez. İmzasız bir önizlemedir; Windows yayıncı/SmartScreen uyarısı gösterebilir. Güvenlik korumalarını otomatik kapatmaz.
+
+## Discord ile PS Remote Play / oyunları birlikte kullanma
+
+**Ayarlar → Discord uyumluluk modu** seçeneğini açıp **Bağlan**'a bas. İlk kullanımda açılan kurulum gerekli bileşenleri resmi kaynaklardan indirir, sabit sürüm/SHA-256 bilgileriyle doğrular ve Windows yönetici izniyle kurar. İlk kurulumdan sonra Windows'u yeniden başlat; ardından SilNet'te tekrar Bağlan'a bas. Kurulum yeniden başlatmayı kendiliğinden zorlamaz. Modu değiştirmek için önce Durdur'a bas.
+
+- Yalnızca mevcut Windows kullanıcısının standart Discord, Discord PTB ve Canary kurulum klasörlerindeki süreçler yönlendirilir. Tarayıcıdaki Discord veya özel kurulum klasörü bu moda dahil değildir. Açık Discord bağlantılarını yenilemek için Discord'u tepsiden kapatıp yeniden açmak gerekebilir; devam eden görüşme otomatik kapatılmaz.
+- Remote Play, Steam ve diğer oyunlar kapsama alınmaz. Discord'dan başlatılan oyunlar da yönlendirme kuralını miras almaz. UDP, yerel ağ ve Windows DNS ayarları doğrudan kalır. SilNet'e ait bir uzak trafik sunucusu kullanılmaz.
+- Discord'un **TCP** oturumları hedeflenir. Ses/ekran paylaşımı gibi UDP işlevleri doğrudan bağlantıya bağlıdır; sağlayıcı UDP'yi engelliyorsa bu mod tek başına çözüm sağlamayabilir.
+- Bu mod WinDivert motorunu başlatmaz. Başka DPI araçlarını önce kendin kapat; SilNet onların süreçlerini, servislerini veya sürücülerini silmez. Standart modu tekrar kullandıktan sonra uyumluluk moduna dönerken Windows'u yeniden başlatmak gerekebilir.
+- Discord alan adları yerel proxy içinde Google/Cloudflare DoH ile çözümlenebilir. TLS şifresi açılmaz, sertifika doğrulaması kapatılmaz. Şeffaf IP bağlantılarında açık ClientHello alan adı kullanılır; ECH, alan adı olmayan bağlantılar ve DNS'in hiç bağlantı denemesi üretemediği durumlar sınırlama oluşturabilir.
+- Küçük/tam kurulumun ikisinde de bu isteğe bağlı bileşenlerin **ilk hazırlanması internet gerektirir**. Normal kurulumun boyutu bu bileşenlerle büyütülmez. Windows Packet Filter ve Microsoft VC++ paylaşılan sistem bileşenleridir. Kaldırıcı SilNet'in özel uyumluluk dosyalarını siler, paylaşılan sürücü ve çalışma zamanını korur.
+
+Otomatik testler geçici Windows CI makinesinde gerçek filtreyle uygulama ayrımını denetler. Bu, her ISS'de Discord erişimini veya gerçek bir PS5 oturumunda sıfır ping etkisini garanti etmez.
 
 ## Sağlayıcılar ve bağlantı hafızası
 
@@ -119,6 +133,8 @@ git push origin main --tags
 ```
 
 MIT lisansı yalnızca özgün SilNet koduna uygulanır. Üçüncü taraf bileşenlerin lisansları ve kaynakları `licenses` klasöründedir. Kalpli S logosu ImageGen ile üretilmiştir; son tasarım mavi gradyandır.
+
+İsteğe bağlı uyumluluk bileşenleri ayrı süreçlerdir: [ByeDPI v0.17.3 kaynak kodu (MIT)](https://github.com/hufrea/byedpi/tree/v0.17.3), [ProxiFyre v2.11.0 kaynak kodu (AGPL-3.0)](https://github.com/wiresock/proxifyre/tree/v2.11.0) ve [Windows Packet Filter v3.6.2 kaynak kodu](https://github.com/wiresock/ndisapi/tree/v3.6.2). ByeDPI ve ProxiFyre lisans metinleri `licenses` klasöründedir. Microsoft VC++ kendi Microsoft lisansına tabidir. Bileşenler değiştirilmeden resmi yayınlardan indirilir; SilNet bunların lisansını MIT olarak yeniden tanımlamaz.
 
 ## Kaldırma
 

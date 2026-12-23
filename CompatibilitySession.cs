@@ -43,9 +43,15 @@ internal sealed class CompatibilitySession : IDisposable
         proxy = new CompatibilityProxy(port);
         string directory = Path.Combine(CompatibilityComponents.Root, "proxifyre");
         await File.WriteAllTextAsync(Path.Combine(directory, "app-config.json"), Configuration(local, proxy.Info, ciIgnoreRestart));
-        var redirect = Start(Path.Combine(directory, "ProxiFyre.exe"), [], log);
-        await Task.Delay(1800);
-        if (redirect.HasExited) throw new IOException("ProxiFyre başlatılamadı. Windows Packet Filter kurulumu veya güvenli klasör izinleri kontrol edilmeli.");
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var redirect = Start(Path.Combine(directory, "ProxiFyre.exe"), [], line =>
+        {
+            log(line);
+            if (line.Contains("The ProxiFyreService service is now running", StringComparison.Ordinal)) ready.TrySetResult();
+        });
+        var exited = redirect.WaitForExitAsync();
+        var completed = await Task.WhenAny(ready.Task, exited, Task.Delay(TimeSpan.FromSeconds(20)));
+        if (completed != ready.Task || redirect.HasExited) throw new IOException("ProxiFyre hazır duruma gelemedi. Windows Packet Filter kurulumu veya güvenli klasör izinleri kontrol edilmeli.");
         log("Uyumluluk modu: yalnızca Discord klasörlerinin TCP bağlantıları yönlendiriliyor; UDP ve diğer uygulamalar doğrudan.");
     }
     private Process Start(string path, string[] arguments, Action<string> log)

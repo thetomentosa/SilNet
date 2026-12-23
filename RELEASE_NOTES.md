@@ -1,16 +1,20 @@
-SilNet 0.6.0 — Daha akıllı bağlantı doğrulaması
+SilNet 0.7.0 — Discord uyumluluk modu
 
-- Seçili uygulamaların tamamı için birer web hedefi ve özel alan adları test edilir; üç hedef sınırı kaldırıldı.
-- En fazla dört eşzamanlı istek. Profil denemeleri başarısız hedeflere odaklanır; kazanan yöntem tam listede yeniden doğrulanır.
-- HTTP 403/429/5xx sunucu yanıtı ile DNS/HTTPS bağlantı hatası ayrılır. Uygulama erişimi doğrulanmadan tam başarı gösterilmez.
-- Profil geçişlerinde aynı ağ ve hedefler için DNS oturumu korunur. Ağ/hedef değişimi veya Durdur, DNS oturumunu temizler.
-- Aynı DNS soruları sürerken birleştirilir; başarısız sorgu sonraki denemeyi 30 saniye kilitlemez.
-- Wi-Fi/Ethernet/ağ profili değişiminde eski sonuçlar geçersiz kılınır ve kullanıcı bağlantı istemişse yeni ağda tekrar doğrulanır. İptal/Durdur tercihi korunur.
-- Otomatik aramada 90 saniyelik test bütçesi uygulanır; Windows izin beklemesi ve kapanış süreleri buna dahil değildir. HTTPS ölçümleri ses/oyun pingi değildir.
+- Ayarlar'dan açılan yeni mod yalnızca Discord, PTB ve Canary kurulum klasörlerinin TCP bağlantılarını yönlendirir. Remote Play ve oyunlar normal bağlantıda kalır; UDP ve yerel ağ doğrudan gider.
+- ByeDPI, ProxiFyre ve gerekiyorsa Windows Packet Filter / Microsoft VC++ resmi kaynaklardan otomatik indirilir. Sabit sürüm, boyut ve SHA-256 doğrulaması yapılır; Windows yönetici izni gerekir.
+- İlk bileşen kurulumundan sonra Windows'u yeniden başlat. Ardından SilNet'te Bağlan'a bas. Açık Discord bağlantılarını yenilemek için Discord'u yeniden açmak gerekebilir.
+- Bu mod WinDivert motorunu başlatmaz. Başka bağlantı araçlarını önce kapat; SilNet ortak sürücüleri silmez veya durdurmaz. Standart modu kullandıktan sonra uyumluluk moduna dönüş yeniden başlatma gerektirebilir.
+- Discord için uygulama içi şifreli DNS desteği; sistem DNS ve proxy ayarları korunur. TLS sertifika doğrulaması ve uçtan uca şifreleme korunur.
+- Bileşen hazırlama/onarım ekranı ve SilNet'e ait uyumluluk dosyalarını kaldırma eklendi. Paylaşılan sürücü ve çalışma zamanları kaldırılmaz.
+- Önceki otomatik güncelleme, ağ değişimi doğrulaması ve standart bağlantı özellikleri korunur.
 
-0.5.0 kullanıcıları uygulamadaki Güncelle düğmesini kullanabilir. Daha eski sürümler kurulum paketini bir kez elle yüklemelidir.
+Kullanım: Ayarlar → Discord uyumluluk modu → Bağlan → Bileşenleri hazırla → Windows'u yeniden başlat → Bağlan.
 
-Küçük: SilNet-Setup-0.6.0-win-x64.exe
-Tam: SilNet-Setup-Full-0.6.0-win-x64.exe
+Discord ses/ekran paylaşımı UDP erişimine bağlıdır. Bu mod UDP engelini çözmez. Gerçek PS5 oturumu, her ISS'de erişim veya sıfır ping etkisi garanti edilmez. Tarayıcıdaki Discord ve özel kurulum klasörleri bu modun kapsamına girmez.
 
-Windows 10/11 x64. Ücretsiz ve açık kaynak. Her ISS'de erişim veya gecikme iyileşmesi garantisi verilmez.
+Küçük kurulum: SilNet-Setup-0.7.0-win-x64.exe (.NET eksikse otomatik indirilir).
+Tam kurulum: SilNet-Setup-Full-0.7.0-win-x64.exe (.NET dahil).
+İsteğe bağlı uyumluluk bileşenlerinin ilk hazırlanması her iki pakette de internet gerektirir.
+
+0.5.0 ve sonraki sürümlerde Güncelle → İndir ve güncelle kullanılabilir; ayarlar korunur.
+Windows 10/11 x64. Ücretsiz ve açık kaynak.

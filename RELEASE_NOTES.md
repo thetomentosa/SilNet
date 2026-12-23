@@ -6,7 +6,7 @@ SilNet 0.6.0 — Daha akıllı bağlantı doğrulaması
 - Profil geçişlerinde aynı ağ ve hedefler için DNS oturumu korunur. Ağ/hedef değişimi veya Durdur, DNS oturumunu temizler.
 - Aynı DNS soruları sürerken birleştirilir; başarısız sorgu sonraki denemeyi 30 saniye kilitlemez.
 - Wi-Fi/Ethernet/ağ profili değişiminde eski sonuçlar geçersiz kılınır ve kullanıcı bağlantı istemişse yeni ağda tekrar doğrulanır. İptal/Durdur tercihi korunur.
-- Otomatik arama en fazla 90 saniye sürer. HTTPS ölçümleri ses/oyun pingi değildir.
+- Otomatik aramada 90 saniyelik test bütçesi uygulanır; Windows izin beklemesi ve kapanış süreleri buna dahil değildir. HTTPS ölçümleri ses/oyun pingi değildir.
 
 0.5.0 kullanıcıları uygulamadaki Güncelle düğmesini kullanabilir. Daha eski sürümler kurulum paketini bir kez elle yüklemelidir.
 

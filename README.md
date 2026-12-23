@@ -46,7 +46,7 @@ Türk Telekom, Superonline, TurkNet, Vodafone Net, Kablonet, Millenicom, Netspee
 - Son başarılı yöntem önce denenir; ağ değişirse önceki test yeni ağa uygulanmaz.
 - “Uygun yöntemi otomatik bul” kapatılarak elle yöntem seçilebilir.
 
-Otomatik seçim tam blockcheck değildir. **Her seçili uygulamadan bir web hedefi** ve tüm özel alan adları önce test edilir. Aynı anda en fazla dört istek çalışır. Profil denemeleri erişilemeyen hedeflere odaklanır; uygun aday, daha önce çalışan hedefleri bozmadığından emin olmak için tam hedef listesinde tekrar doğrulanır. Otomatik arama 90 saniyeyle sınırlıdır; büyük özel listelerde süre dolarsa eksik tarama başarı sayılmaz. Bağlantı testi ekranı bütün seçili hedefleri ayrıca sınayabilir.
+Otomatik seçim tam blockcheck değildir. **Her seçili uygulamadan bir web hedefi** ve tüm özel alan adları önce test edilir. Aynı anda en fazla dört istek çalışır. Profil denemeleri erişilemeyen hedeflere odaklanır; uygun aday, daha önce çalışan hedefleri bozmadığından emin olmak için tam hedef listesinde tekrar doğrulanır. Otomatik aramanın test bütçesi 90 saniyedir (Windows izin beklemesi ve motorun kapanışı hariç); büyük özel listelerde süre dolarsa eksik tarama başarı sayılmaz. Bağlantı testi ekranı bütün seçili hedefleri ayrıca sınayabilir.
 
 HTTP 403/429/5xx yanıtı, sunucuya HTTPS üzerinden ulaşıldığını fakat uygulama erişiminin doğrulanmadığını ayrı gösterir. Bu yanıtlar tek başına DPI bağlantı hatası sayılarak gereksiz profil denemesi başlatmaz. Siteye ulaşmak; giriş, sesli görüşme veya oyun trafiğinin çalıştığını kanıtlamaz.
 

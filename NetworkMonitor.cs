@@ -34,7 +34,11 @@ internal sealed class NetworkMonitor : IDisposable
     internal void SignalChange()
     {
         if (disposed || dispatcher.HasShutdownStarted) return;
-        if (!dispatcher.CheckAccess()) { dispatcher.BeginInvoke(SignalChange); return; }
+        if (!dispatcher.CheckAccess())
+        {
+            try { dispatcher.BeginInvoke(SignalChange); } catch (InvalidOperationException) { }
+            return;
+        }
         if (disposed) return;
         Changing?.Invoke(); debounce.Stop(); debounce.Start();
     }

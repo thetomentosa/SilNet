@@ -26,6 +26,12 @@ internal static class CompatibilityIntegrationTests
             Check(CompatibilityComponents.Ready, "Doğrulanmış paketlerle otomatik Windows Packet Filter, VC++, ByeDPI ve ProxiFyre kurulumu");
             await ProbeDirectBaseline();
             using var session = new CompatibilitySession(); active = session; await session.StartAsync(text => results.Add(text), ciIgnoreRestart: true);
+            // Test the program-scoped inbound permission required by NDIS local redirection.
+            dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2")!)!;
+            dynamic rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule")!)!;
+            rule.Name = "SilNet CI ProxiFyre"; rule.ApplicationName = Path.Combine(CompatibilityComponents.Root, "proxifyre", "ProxiFyre.exe");
+            rule.Protocol = 6; rule.Direction = 1; rule.Action = 1; rule.Enabled = true; rule.Profiles = int.MaxValue;
+            policy.Rules.Add(rule);
             async Task Probe(string exe, string report, bool sni = false)
             {
                 var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
@@ -49,7 +55,7 @@ internal static class CompatibilityIntegrationTests
         catch (Exception ex)
         {
             results.Add(active?.ProbeStatus ?? "session not created");
-            foreach (var file in Directory.GetFiles(Path.Combine(CompatibilityComponents.Root, "proxifyre"), "*.log", SearchOption.AllDirectories))
+            foreach (var file in Directory.GetFiles(Path.Combine(CompatibilityComponents.Root, "proxifyre", "logs"), "*.txt", SearchOption.AllDirectories))
                 results.AddRange(File.ReadAllLines(file).TakeLast(150).Where(line => !line.Contains("password", StringComparison.OrdinalIgnoreCase) && !line.Contains("username", StringComparison.OrdinalIgnoreCase)));
             results.Add(ex.ToString()); throw;
         }

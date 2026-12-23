@@ -154,6 +154,7 @@ public static class CompatibilityComponents
     }
     internal static void RemovePrivateFiles()
     {
+        CompatibilityFirewall.Remove();
         if (!Directory.Exists(Root)) return;
         string expected = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SilNet Compatibility")) + Path.DirectorySeparatorChar;
         if (!Path.GetFullPath(Root).StartsWith(expected, StringComparison.OrdinalIgnoreCase)) throw new IOException("Geçersiz temizleme hedefi.");

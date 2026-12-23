@@ -5,6 +5,7 @@ SilNet 0.7.0 — Discord uyumluluk modu
 - İlk bileşen kurulumundan sonra Windows'u yeniden başlat. Ardından SilNet'te Bağlan'a bas. Açık Discord bağlantılarını yenilemek için Discord'u yeniden açmak gerekebilir.
 - Bu mod WinDivert motorunu başlatmaz. Başka bağlantı araçlarını önce kapat; SilNet ortak sürücüleri silmez veya durdurmaz. Standart modu kullandıktan sonra uyumluluk moduna dönüş yeniden başlatma gerektirebilir.
 - Discord için uygulama içi şifreli DNS desteği; sistem DNS ve proxy ayarları korunur. TLS sertifika doğrulaması ve uçtan uca şifreleme korunur.
+- Yerel yönlendirme için güvenlik duvarı izni yalnız motor dosyası ve oturum TCP portlarıyla sınırlıdır; Durdur ile kaldırılır. Güvenlik duvarı kapatılmaz.
 - Bileşen hazırlama/onarım ekranı ve SilNet'e ait uyumluluk dosyalarını kaldırma eklendi. Paylaşılan sürücü ve çalışma zamanları kaldırılmaz.
 - Önceki otomatik güncelleme, ağ değişimi doğrulaması ve standart bağlantı özellikleri korunur.
 

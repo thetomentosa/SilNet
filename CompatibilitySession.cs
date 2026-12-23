@@ -10,6 +10,7 @@ internal sealed class CompatibilitySession : IDisposable
     private readonly KillJob job = new();
     private readonly List<Process> children = new();
     private CompatibilityProxy? proxy;
+    private CompatibilityFirewall? firewall;
     public ProxyConnectionInfo Info => proxy!.Info;
     public long Connections => proxy?.Connections ?? 0;
     internal string ProbeStatus => $"SOCKS attempts={proxy?.Attempts}, relays={Connections}, last={proxy?.LastFailure}";
@@ -52,6 +53,7 @@ internal sealed class CompatibilitySession : IDisposable
         var exited = redirect.WaitForExitAsync();
         var completed = await Task.WhenAny(ready.Task, exited, Task.Delay(TimeSpan.FromSeconds(20)));
         if (completed != ready.Task || redirect.HasExited) throw new IOException("ProxiFyre hazır duruma gelemedi. Windows Packet Filter kurulumu veya güvenli klasör izinleri kontrol edilmeli.");
+        firewall = new CompatibilityFirewall(redirect.Id, Path.Combine(directory, "ProxiFyre.exe"));
         log("Uyumluluk modu: yalnızca Discord klasörlerinin TCP bağlantıları yönlendiriliyor; UDP ve diğer uygulamalar doğrudan.");
     }
     private Process Start(string path, string[] arguments, Action<string> log)
@@ -72,5 +74,6 @@ internal sealed class CompatibilitySession : IDisposable
         proxy?.Dispose(); proxy = null; job.Dispose();
         foreach (var process in children) { try { if (!process.HasExited) process.Kill(true); process.WaitForExit(3000); } catch { } process.Dispose(); }
         children.Clear();
+        firewall?.Dispose(); firewall = null;
     }
 }

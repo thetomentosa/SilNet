@@ -49,6 +49,7 @@ internal static class CompatibilityTests
         await client.GetStream().WriteAsync(new byte[] { 5, 1, 0 }); byte[] reply = new byte[2]; await client.GetStream().ReadExactlyAsync(reply);
         Check(reply.SequenceEqual(new byte[] { 5, 255 }) && proxy.Connections == 0, "Yerel uyumluluk proxy'si kimliksiz SOCKS istemcisini kabul etmez");
         Check(((IPEndPoint)client.Client.RemoteEndPoint!).Address.MapToIPv4().Equals(IPAddress.Loopback), "Uyumluluk proxy'si yalnızca loopback üzerinde dinler");
+        Check(CompatibilityFirewall.ListeningPorts(Environment.ProcessId).Contains(proxy.Info.Port), "TCP port tespiti yalnız istenen sürecin gerçek dinleme portlarını okur");
         await RelayAsync();
         Check(true, "Kimlik doğrulamalı SOCKS oturumu üst proxy ile el sıkışır ve veriyi iki yönde değiştirmeden aktarır");
     }

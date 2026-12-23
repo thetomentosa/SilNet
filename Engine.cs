@@ -163,6 +163,8 @@ public static class EngineWorker
         using var dns = new RetainedResource<DnsBypass>();
         string dnsId = "";
         CompatibilitySession? compatibility = null;
+        if (Directory.Exists(CompatibilityComponents.Root))
+            try { CompatibilityFirewall.Remove(); } catch (Exception ex) { AppLog.Write("Compatibility stale rule cleanup", ex.Message); }
         var lifetime = new object();
         void Stop(bool keepDns = false)
         {

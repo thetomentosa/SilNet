@@ -78,7 +78,7 @@ Aynı ağ ve hedeflerde profil geçişi yalnız bağlantı motorunu değiştirir
 - Motor ve Lua dosyalarında uygulamaya gömülü SHA-256 doğrulaması.
 - SilNet’in motoru Windows Job Object ile yönetilir; yardımcı kapanınca kendi motoru durur.
 - Başka DPI yazılımlarını, ortak sürücü hizmetlerini veya antivirüs programlarını silmez.
-- DNS, güvenlik duvarı, kalıcı servis ve otomatik başlangıç ayarlarını değiştirmez. Motor açıldığında Windows WinDivert sürücüsünü yükleyebilir.
+- Standart mod DNS, güvenlik duvarı, kalıcı servis ve otomatik başlangıç ayarlarını değiştirmez. Uyumluluk modu kendi motor dosyası ve oturum TCP portlarıyla sınırlı bir güvenlik duvarı izni ekler; Durdur/Çıkış sırasında kaldırır. Ani kapanışta kalan kendi izni sonraki motor başlangıcında veya kaldırma sırasında temizlenir. Motor açıldığında Windows WinDivert sürücüsünü yükleyebilir.
 - Telemetri veya hesap sistemi yoktur. Açılışta etkinse GitHub sürüm bilgisi istenir; bağlantı testleri seçili sitelerle doğrudan iletişim kurar.
 
 Ayarlar `%LOCALAPPDATA%\SilNet\settings.json`, günlükler `%LOCALAPPDATA%\SilNet\logs` altındadır. Günlüklerde alan adları bulunabilir; paylaşmadan önce incele. Motor ve arayüz aynı Windows kullanıcı hesabıyla çalışmalıdır. Farklı bir yönetici hesabının kimlik bilgileriyle UAC kullanımı desteklenmez.

@@ -26,12 +26,9 @@ internal static class CompatibilityIntegrationTests
             Check(CompatibilityComponents.Ready, "Doğrulanmış paketlerle otomatik Windows Packet Filter, VC++, ByeDPI ve ProxiFyre kurulumu");
             await ProbeDirectBaseline();
             using var session = new CompatibilitySession(); active = session; await session.StartAsync(text => results.Add(text), ciIgnoreRestart: true);
-            // Test the program-scoped inbound permission required by NDIS local redirection.
             dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2")!)!;
-            dynamic rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule")!)!;
-            rule.Name = "SilNet CI ProxiFyre"; rule.ApplicationName = Path.Combine(CompatibilityComponents.Root, "proxifyre", "ProxiFyre.exe");
-            rule.Protocol = 6; rule.Direction = 1; rule.Action = 1; rule.Enabled = true; rule.Profiles = int.MaxValue;
-            policy.Rules.Add(rule);
+            dynamic rule = policy.Rules.Item(CompatibilityFirewall.RuleName);
+            Check(rule.Protocol == 6 && rule.LocalPorts != "*" && rule.ApplicationName == Path.Combine(CompatibilityComponents.Root, "proxifyre", "ProxiFyre.exe"), "Güvenlik duvarı izni yalnız doğrulanmış ProxiFyre dosyasına ve oturum TCP portlarına ait");
             async Task Probe(string exe, string report, bool sni = false)
             {
                 var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
@@ -51,6 +48,11 @@ internal static class CompatibilityIntegrationTests
             await Probe(discord, Path.Combine(other, "discord-sni.json"), sni: true);
             Check(session.Connections > routed, "Discord ClientHello adıyla uygulama içi şifreli DNS yönlendirmesi; normal TLS sertifika doğrulaması korunur");
             Check(!Process.GetProcessesByName("winws2").Any() && !Process.GetProcessesByName("goodbyedpi").Any(), "Uyumluluk oturumunda WinDivert motoru çalıştırılmaz");
+            session.Dispose();
+            bool removed = false;
+            try { _ = policy.Rules.Item(CompatibilityFirewall.RuleName); }
+            catch (System.Runtime.InteropServices.COMException) { removed = true; }
+            Check(removed, "Durdur, oturumun güvenlik duvarı iznini kaldırır");
         }
         catch (Exception ex)
         {

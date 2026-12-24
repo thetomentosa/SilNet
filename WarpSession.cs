@@ -87,7 +87,7 @@ internal sealed class WarpController(IWarpCli cli, Func<CancellationToken, Task<
         catch { await StopCoreAsync(); throw; }
         finally { gate.Release(); }
     }
-    internal async Task<WarpConnectionInfo> HealthAsync(CancellationToken ct)
+    internal async Task<WarpConnectionInfo> HealthAsync(CancellationToken ct, bool force = false)
     {
         await gate.WaitAsync(ct);
         try
@@ -96,7 +96,7 @@ internal sealed class WarpController(IWarpCli cli, Func<CancellationToken, Task<
             string state = Status(await cli.RunAsync(["status"], ct));
             bool previouslyConnected = Info.State == "Connected" && Info.Verified;
             Info = Info with { State = state, Verified = state == "Connected" && Info.Verified };
-            if (state == "Connected" && (!previouslyConnected || DateTimeOffset.UtcNow - verifiedAt > TimeSpan.FromMinutes(1)))
+            if (state == "Connected" && (force || !previouslyConnected || DateTimeOffset.UtcNow - verifiedAt > TimeSpan.FromMinutes(1)))
             {
                 try { Info = Info with { Location = await verify(ct), Verified = true }; verifiedAt = DateTimeOffset.UtcNow; }
                 catch (Exception ex) when (!ct.IsCancellationRequested && ex is IOException or HttpRequestException or OperationCanceledException) { Info = Info with { Verified = false }; }
@@ -150,6 +150,7 @@ internal sealed class WarpSession : IDisposable
     internal static async Task RecoverForCleanupAsync()
     {
         if (!File.Exists(RecoveryFile)) return;
+        if (!WarpComponents.Installed) return; // The separate official client was already uninstalled.
         WarpComponents.VerifyCli();
         using var session = new WarpSession(_ => { });
         if (!session.lease.WaitOne(0)) throw new IOException("WARP oturumu açık. Önce SilNet'i tamamen kapat."); session.leased = true;
@@ -175,7 +176,7 @@ internal sealed class WarpSession : IDisposable
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel.Token); deadline.CancelAfter(TimeSpan.FromMinutes(3));
         return await controller.ConnectAsync(consent, deadline.Token);
     }
-    internal Task<WarpConnectionInfo> HealthAsync() => controller.HealthAsync(cancel.Token);
+    internal Task<WarpConnectionInfo> HealthAsync(bool force = false) => controller.HealthAsync(cancel.Token, force);
     internal void Cancel() => cancel.Cancel();
     internal static string TraceLocation(string text)
     {

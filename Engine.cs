@@ -149,7 +149,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
         try { await CommandAsync(new("warp-start", WarpConsent: consent), TimeSpan.FromMinutes(5), ct); ct.ThrowIfCancellationRequested(); }
         catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
     }
-    public async Task RefreshWarpAsync() => await CommandAsync(new("warp-status"));
+    public async Task RefreshWarpAsync(bool force = false) => await CommandAsync(new("warp-status", force ? "force" : ""));
     public async ValueTask DisposeAsync()
     {
         try { await StopAsync(); } catch { }
@@ -215,7 +215,7 @@ public static class EngineWorker
                     if (command.Kind == "ping") { await Send(new("pong", Id: id)); continue; }
                     if (command.Kind == "warp-cancel") { warp?.Cancel(); continue; }
                     if (command.Kind == "warp-install") { Stop(); await WarpComponents.InstallAsync(command.Text, text => { _ = Send(new("log", text)); }); await Send(new("warpready", Id: id)); continue; }
-                    if (command.Kind == "warp-status") { if (warp is null) throw new IOException("SilNet WARP oturumu yok."); var health = await warp.HealthAsync(); await Send(new("warpstate", Id: id, Warp: health)); continue; }
+                    if (command.Kind == "warp-status") { if (warp is null) throw new IOException("SilNet WARP oturumu yok."); var health = await warp.HealthAsync(command.Text == "force"); await Send(new("warpstate", Id: id, Warp: health)); continue; }
                     if (command.Kind == "warp-start")
                     {
                         Stop();

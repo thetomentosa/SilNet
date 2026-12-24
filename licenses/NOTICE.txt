@@ -1,4 +1,11 @@
-SilNet 0.2 — Third-party notices
+SilNet — Third-party notices
+
+Optional official Cloudflare WARP client:
+Downloaded unmodified from Cloudflare on first use after explicit consent.
+WARP binaries are not redistributed in the SilNet installer or source repository.
+Cloudflare Application Terms: https://www.cloudflare.com/application/terms/
+Cloudflare Application Privacy: https://www.cloudflare.com/application/privacypolicy/
+SilNet uses the documented warp-cli interface and is an independent project.
 
 The SilNet UI and management code is original, MIT-licensed code.
 Some community strategy parameters were adapted from SplitWire-Turkey

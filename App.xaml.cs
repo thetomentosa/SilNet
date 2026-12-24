@@ -19,7 +19,7 @@ public partial class App : Application
             if (e.Args.Length == 2 && e.Args[0] is "--warp-ci-test" or "--warp-ci-owner")
             {
                 try { if (e.Args[0] == "--warp-ci-test") await WarpIntegrationTests.RunAsync(e.Args[1]); else await WarpIntegrationTests.HoldSessionAsync(e.Args[1]); Shutdown(0); }
-                catch (Exception ex) { if (!File.Exists(e.Args[1])) File.WriteAllText(e.Args[1], ex.ToString()); Shutdown(1); }
+                catch (Exception ex) { string report = e.Args[0] == "--warp-ci-owner" ? e.Args[1] + ".error" : e.Args[1]; if (!File.Exists(report)) File.WriteAllText(report, ex.ToString()); Shutdown(1); }
                 return;
             }
             if (e.Args.Length == 2 && e.Args[0] is "--compatibility-ci-test" or "--compat-route-probe" or "--compat-sni-probe" or "--compat-roblox-sni-probe")
@@ -74,9 +74,9 @@ public partial class App : Application
                 var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image)); using (var file = File.Create(e.Args[1])) png.Save(file);
                 apps.Close(); Shutdown(); return;
             }
-            if (e.Args.Length >= 2 && e.Args[0] == "--preview-setup")
+            if (e.Args.Length >= 2 && e.Args[0] is "--preview-setup" or "--preview-warp-setup")
             {
-                var wizard = new OnboardingWindow(new Settings()); if (e.Args.Length >= 3 && int.TryParse(e.Args[2], out int step)) wizard.ShowPreviewStep(step); wizard.Left = -10000; wizard.Top = -10000; wizard.Show();
+                Window wizard = e.Args[0] == "--preview-warp-setup" ? new WarpSetupWindow(new EngineClient(false)) : new OnboardingWindow(new Settings()); if (wizard is OnboardingWindow onboarding && e.Args.Length >= 3 && int.TryParse(e.Args[2], out int step)) onboarding.ShowPreviewStep(step); wizard.Left = -10000; wizard.Top = -10000; wizard.Show();
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle); wizard.UpdateLayout();
                 var content = (FrameworkElement)wizard.Content; var image = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(content);
                 var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image)); using (var file = File.Create(e.Args[1])) png.Save(file);

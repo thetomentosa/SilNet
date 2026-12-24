@@ -47,7 +47,7 @@ internal static class WarpIntegrationTests
                 try
                 {
                     for (int attempt = 0; attempt < 180 && !File.Exists(ready) && !owner.HasExited; attempt++) await Task.Delay(500);
-                    Check(File.Exists(ready), "Gerçek alt süreç WARP oturumunu ve kurtarma kaydını oluşturur");
+                    Check(File.Exists(ready) && File.ReadAllText(ready) == "ready" && !owner.HasExited, "Gerçek alt süreç WARP oturumunu ve kurtarma kaydını oluşturur");
                     owner.Kill(true); await owner.WaitForExitAsync();
                     await WarpSession.RecoverForCleanupAsync();
                     Check(WarpController.Status(await cli.RunAsync(["status"], default)) == "Disconnected" && !File.Exists(Path.Combine(CompatibilityComponents.Root, "warp-session.json")), "Ani süreç kapanışından sonra gerçek tünel ve önceki tercihler kurtarılır");

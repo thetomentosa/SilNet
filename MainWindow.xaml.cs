@@ -66,9 +66,9 @@ public partial class MainWindow : Window
             lastNetwork = LocalNetwork.Capture().Fingerprint;
             networkMonitor = new NetworkMonitor(Dispatcher);
             networkMonitor.Changing += NetworkChanging;
-            networkMonitor.Settled += snapshot =>
+            networkMonitor.Settled += async snapshot =>
             {
-                if (settings.UseWarp) { lastNetwork = snapshot.Fingerprint; UpdateState(); return; }
+                if (settings.UseWarp) { lastNetwork = snapshot.Fingerprint; UpdateState(); await RefreshWarpStatusAsync(true); return; }
                 bool changed = snapshot.Fingerprint != lastNetwork;
                 if (changed) { networkGeneration++; cancellation?.Cancel(); }
                 lastNetwork = snapshot.Fingerprint; networkSettled = true;
@@ -91,14 +91,7 @@ public partial class MainWindow : Window
             }
             if (!settings.OnboardingComplete && !settings.UseWarp) RunSetup();
             warpTimer = new() { Interval = TimeSpan.FromSeconds(15) };
-            warpTimer.Tick += async (_, _) =>
-            {
-                if (!settings.UseWarp || !engine.Running || busy || updating || checkingWarp || closing) return;
-                checkingWarp = true;
-                try { await engine.RefreshWarpAsync(); UpdateState(); }
-                catch (Exception ex) { Say("WARP durumu doğrulanamadı: " + ex.Message, true); }
-                finally { checkingWarp = false; }
-            };
+            warpTimer.Tick += async (_, _) => await RefreshWarpStatusAsync(false);
             warpTimer.Start();
         }
         if (!preview)
@@ -114,6 +107,14 @@ public partial class MainWindow : Window
         AppLog.Write("UI", text); LogBox.AppendText($"{DateTime.Now:HH:mm:ss}  {text}\n");
         if (LogBox.Text.Length > 50000) LogBox.Text = LogBox.Text[^35000..];
         LogBox.ScrollToEnd();
+    }
+    private async Task RefreshWarpStatusAsync(bool force)
+    {
+        if (!settings.UseWarp || !engine.Running || busy || updating || checkingWarp || closing) return;
+        checkingWarp = true;
+        try { await engine.RefreshWarpAsync(force); UpdateState(); }
+        catch (Exception ex) { Say("WARP durumu doğrulanamadı: " + ex.Message, true); }
+        finally { checkingWarp = false; }
     }
     private void Say(string text, bool error = false)
     {
@@ -162,9 +163,10 @@ public partial class MainWindow : Window
         if (settings.UseWarp)
         {
             bool verified = engine.Warp?.Verified == true;
+            bool disconnected = engine.Warp?.State == "Disconnected";
             ModeStatus.Text = "WARP · tüm internet";
-            StateLabel.Text = busy ? "WARP BAĞLANIYOR" : active ? verified ? "WARP DOĞRULANDI" : "BAĞLANTI DOĞRULANIYOR" : "BAĞLANTI KAPALI";
-            HeroTitle.Text = busy ? "Bağlantın hazırlanıyor…" : active ? verified ? "İnternetin WARP üzerinden." : "Bağlantı yenileniyor…" : "İnternet, tek bir bağlantıyla.";
+            StateLabel.Text = busy ? "WARP BAĞLANIYOR" : active ? verified ? "WARP DOĞRULANDI" : disconnected ? "WARP BAĞLANTISI KAPALI" : "BAĞLANTI DOĞRULANIYOR" : "BAĞLANTI KAPALI";
+            HeroTitle.Text = busy ? "Bağlantın hazırlanıyor…" : active ? verified ? "İnternetin WARP üzerinden." : disconnected ? "Bağlantı kesildi." : "Bağlantı yenileniyor…" : "İnternet, tek bir bağlantıyla.";
             HeroDescription.Text = "TCP ve UDP trafiğin Cloudflare ağı üzerinden geçer.\nYerel ağ için WARP'ın varsayılan istisnaları korunur.";
             ConnectionHint.Text = active ? (engine.Warp?.Protocol ?? "WARP") + (string.IsNullOrEmpty(engine.Warp?.Location) ? "" : " · " + engine.Warp.Location) : "Sağlayıcı veya uygulama seçmen gerekmez.";
             MotorStatus.Text = active ? "Resmî Cloudflare WARP" : "Kapalı"; DnsStatus.Text = "WARP tüneli içinde DNS";

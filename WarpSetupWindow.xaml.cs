@@ -11,7 +11,10 @@ public partial class WarpSetupWindow : Window
     public WarpSetupWindow(EngineClient engine)
     {
         InitializeComponent(); this.engine = engine;
+        MinHeight = Math.Min(MinHeight, SystemParameters.WorkArea.Height - 40);
+        MinWidth = Math.Min(MinWidth, SystemParameters.WorkArea.Width - 40);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 30);
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width - 30);
         Closing += (_, e) => { if (installing) { e.Cancel = true; return; } cancel.Cancel(); };
         Closed += (_, _) => cancel.Dispose();
     }

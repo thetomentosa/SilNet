@@ -1,0 +1,12 @@
+name: Inspect official WARP command interface
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Inspect pinned official client on a disposable Windows runner
+        shell: pwsh
+        run: ./scripts/inspect-warp.ps1

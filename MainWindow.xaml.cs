@@ -20,6 +20,9 @@ public partial class MainWindow : Window
     private bool exitRequested, trayTipShown;
     private bool updating;
     private bool preparingCompatibility;
+    private bool checkingWarp;
+    private bool AppMode => !settings.UseWarp && settings.CompatibilityMode;
+    private System.Windows.Threading.DispatcherTimer? warpTimer;
     private bool transportOnly, connectionWanted, networkPending, networkSettled = true;
     private long networkGeneration;
     private string lastNetwork = "";
@@ -42,6 +45,7 @@ public partial class MainWindow : Window
         ProfileDetail.Text = Profile.Find(settings.ProfileId).Detail;
         ProviderDetail.Text = Provider.Find(settings.ProviderId).Category;
         AutomaticCheck.IsChecked = settings.Automatic; AutoUpdatesCheck.IsChecked = settings.AutoUpdates;
+        ConnectionModePicker.ItemsSource = ConnectionMethod.All; ConnectionModePicker.SelectedValue = settings.UseWarp ? "warp" : settings.CompatibilityMode ? "apps" : "standard";
         CompatibilityCheck.IsChecked = settings.CompatibilityMode; SecureDnsCheck.IsChecked = settings.SecureDns; QuicCheck.IsChecked = settings.UseQuic;
         HostsEditor.Text = string.Join(Environment.NewLine, settings.Hosts);
         SetServiceChips(); VersionText.Text = "SilNet " + Updates.CurrentVersion + " · Windows x64";
@@ -49,6 +53,7 @@ public partial class MainWindow : Window
         engine.Log += text => Dispatcher.BeginInvoke(() => AddLog(text));
         engine.Disconnected += () => Dispatcher.BeginInvoke(UpdateState);
         initialized = true; RefreshMemory(); UpdateState();
+        if (settings.UseWarp) Notice.Text = "Hazır. Bağlan düğmesiyle WARP bağlantısını hazırlayabilirsin.";
         SizeChanged += (_, _) => UpdateResponsiveLayout();
         Loaded += (_, _) => UpdateResponsiveLayout();
         AddLog("SilNet hazır. DNS ve güvenlik duvarı ayarları değiştirilmedi.");
@@ -63,6 +68,7 @@ public partial class MainWindow : Window
             networkMonitor.Changing += NetworkChanging;
             networkMonitor.Settled += snapshot =>
             {
+                if (settings.UseWarp) { lastNetwork = snapshot.Fingerprint; UpdateState(); return; }
                 bool changed = snapshot.Fingerprint != lastNetwork;
                 if (changed) { networkGeneration++; cancellation?.Cancel(); }
                 lastNetwork = snapshot.Fingerprint; networkSettled = true;
@@ -83,7 +89,17 @@ public partial class MainWindow : Window
                 var slide = new TranslateTransform(0, 9); Shell.RenderTransform = slide;
                 slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(9, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new QuadraticEase() });
             }
-            if (!settings.OnboardingComplete) RunSetup();
+            if (!settings.OnboardingComplete && !settings.UseWarp) RunSetup();
+            warpTimer = new() { Interval = TimeSpan.FromSeconds(15) };
+            warpTimer.Tick += async (_, _) =>
+            {
+                if (!settings.UseWarp || !engine.Running || busy || updating || checkingWarp || closing) return;
+                checkingWarp = true;
+                try { await engine.RefreshWarpAsync(); UpdateState(); }
+                catch (Exception ex) { Say("WARP durumu doğrulanamadı: " + ex.Message, true); }
+                finally { checkingWarp = false; }
+            };
+            warpTimer.Start();
         }
         if (!preview)
         {
@@ -109,7 +125,11 @@ public partial class MainWindow : Window
     private void UpdateState()
     {
         bool active = engine.Running;
-        ModeStatus.Text = settings.CompatibilityMode ? settings.Compatibility.Label + " · uyumluluk" : "Standart bağlantı modu";
+        ConnectionModePicker.IsEnabled = !busy && !active && !preparingCompatibility;
+        WarpSettingsCard.Visibility = settings.UseWarp ? Visibility.Visible : Visibility.Collapsed;
+        CompatibilityCard.Visibility = AppMode ? Visibility.Visible : Visibility.Collapsed;
+        NativeOptionsPanel.Visibility = SetupWizardButton.Visibility = settings.UseWarp ? Visibility.Collapsed : Visibility.Visible;
+        ModeStatus.Text = AppMode ? settings.Compatibility.Label + " · uyumluluk" : "Standart bağlantı modu";
         MoreAppsButton.Content = settings.CompatibilityMode ? "Oyun / uygulama seç  →" : "Tüm uygulamalar (14)  →";
         TargetAppsButton.Content = settings.CompatibilityMode ? "Uyumluluk uygulamalarını seç  →" : "14 uygulamadan seç  →";
         CompatibilityStatus.Text = CompatibilityComponents.Ready ? (CompatibilityComponents.RestartPending ? "Bileşenler kuruldu · Windows yeniden başlatılmalı" : "Bileşenler hazır") : "İlk kullanımda doğrulanmış bileşenler otomatik indirilip kurulur.";
@@ -130,7 +150,7 @@ public partial class MainWindow : Window
         ProfilePicker.IsEnabled = !busy && !active && !settings.Automatic;
         SecureDnsCheck.IsEnabled = QuicCheck.IsEnabled = !busy && !active;
         DiscordChip.IsEnabled = RobloxChip.IsEnabled = WattpadChip.IsEnabled = !busy && !active;
-        if (settings.CompatibilityMode)
+        if (AppMode)
         {
             ProviderPicker.IsEnabled = AutomaticCheck.IsEnabled = ProfilePicker.IsEnabled = false;
             SecureDnsCheck.IsEnabled = QuicCheck.IsEnabled = WattpadChip.IsEnabled = HostsEditor.IsEnabled = SaveHostsButton.IsEnabled = DefaultHostsButton.IsEnabled = false;
@@ -138,6 +158,19 @@ public partial class MainWindow : Window
             MotorStatus.Text = active ? "ByeDPI + uygulama yönlendirme" : "Kapalı";
             DnsStatus.Text = active ? "Seçili uygulamalara özel şifreli çözümleme" : "Sistem DNS ayarın korunur";
             if (!busy) { HeroTitle.Text = active ? "Seçtiklerin ayrı yolda." : "Uygulamaların ve oyunların birlikte."; HeroDescription.Text = settings.Compatibility.Label + " için uygulama yönlendirmesi.\nRemote Play ve seçilmemiş oyunlar doğrudan."; }
+        }
+        if (settings.UseWarp)
+        {
+            bool verified = engine.Warp?.Verified == true;
+            ModeStatus.Text = "WARP · tüm internet";
+            StateLabel.Text = busy ? "WARP BAĞLANIYOR" : active ? verified ? "WARP DOĞRULANDI" : "BAĞLANTI DOĞRULANIYOR" : "BAĞLANTI KAPALI";
+            HeroTitle.Text = busy ? "Bağlantın hazırlanıyor…" : active ? verified ? "İnternetin WARP üzerinden." : "Bağlantı yenileniyor…" : "İnternet, tek bir bağlantıyla.";
+            HeroDescription.Text = "TCP ve UDP trafiğin Cloudflare ağı üzerinden geçer.\nYerel ağ için WARP'ın varsayılan istisnaları korunur.";
+            ConnectionHint.Text = active ? (engine.Warp?.Protocol ?? "WARP") + (string.IsNullOrEmpty(engine.Warp?.Location) ? "" : " · " + engine.Warp.Location) : "Sağlayıcı veya uygulama seçmen gerekmez.";
+            MotorStatus.Text = active ? "Resmî Cloudflare WARP" : "Kapalı"; DnsStatus.Text = "WARP tüneli içinde DNS";
+            if (active && !verified) { StateChip.Background = new SolidColorBrush(Color.FromRgb(255, 246, 220)); StateDot.Fill = new SolidColorBrush(Color.FromRgb(190, 140, 45)); }
+            WarpStatus.Text = WarpComponents.Ready ? WarpComponents.RestartPending ? "Kuruldu · Windows yeniden başlatılmalı" : "Resmî istemci hazır" : "İlk bağlantıda resmî istemci otomatik hazırlanır.";
+            MoreAppsButton.Content = "Test hedeflerini seç  →"; TargetAppsButton.Content = "Test hedeflerini seç  →";
         }
         BusyProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         NetworkLabel.Text = LocalNetwork.Label;
@@ -149,7 +182,8 @@ public partial class MainWindow : Window
     }
     private void RefreshMemory()
     {
-        if (settings.CompatibilityMode) { MemoryLabel.Text = settings.Compatibility.Label + " seçili. Seçilmemiş oyunlar, Remote Play ve UDP doğrudan kalır."; return; }
+        if (settings.UseWarp) { MemoryLabel.Text = "WARP sağlayıcı profili seçmeden çalışır. Tünel ve HTTPS erişimi ayrı ayrı doğrulanır."; return; }
+        if (AppMode) { MemoryLabel.Text = settings.Compatibility.Label + " seçili. Seçilmemiş oyunlar, Remote Play ve UDP doğrudan kalır."; return; }
         var key = LocalNetwork.Key(settings.ProviderId);
         MemoryLabel.Text = settings.Networks.TryGetValue(key, out var memory)
             ? $"Son doğrulama: {memory.CheckedAt.LocalDateTime:dd.MM HH:mm}\n{Profile.Find(memory.ProfileId).Name} · Yalnızca bu cihazda."
@@ -159,10 +193,36 @@ public partial class MainWindow : Window
     {
         if (!preview) throw new InvalidOperationException("Yalnızca arayüz testi için kullanılabilir.");
         initialized = false;
+        settings.UseWarp = false;
         settings.CompatibilityMode = options is not null;
+        ConnectionModePicker.SelectedValue = options is null ? "standard" : "apps";
         if (options is not null) settings.Compatibility = options.Validate();
         CompatibilityCheck.IsChecked = settings.CompatibilityMode; SetServiceChips(); initialized = true;
         UpdateState(); RefreshMemory();
+        UpdateResponsiveLayout();
+    }
+    internal void PreviewWarp()
+    {
+        if (!preview) throw new InvalidOperationException("Yalnızca arayüz testi için kullanılabilir.");
+        initialized = false; settings.UseWarp = true; ConnectionModePicker.SelectedValue = "warp"; initialized = true;
+        UpdateState(); RefreshMemory(); UpdateResponsiveLayout();
+    }
+    private void ConnectionMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!initialized || ConnectionModePicker.SelectedValue is not string id) return;
+        if (busy || engine.Running) { initialized = false; ConnectionModePicker.SelectedValue = settings.UseWarp ? "warp" : settings.CompatibilityMode ? "apps" : "standard"; initialized = true; return; }
+        settings.UseWarp = id == "warp"; settings.CompatibilityMode = id == "apps";
+        initialized = false; CompatibilityCheck.IsChecked = settings.CompatibilityMode; SetServiceChips(); initialized = true;
+        connectionWanted = networkPending = directAccess = transportOnly = false;
+        TrySave(); UpdateState(); RefreshMemory(); UpdateResponsiveLayout();
+        Say(settings.UseWarp ? "WARP seçildi. İlk bağlantıda Cloudflare onayı ve gerekli kurulum gösterilecek." : "Bağlantı yöntemi değiştirildi.");
+    }
+    private void WarpSetup_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || engine.Running || preparingCompatibility) { Say("Önce bağlantıyı durdur."); return; }
+        preparingCompatibility = true; UpdateState();
+        try { if (new WarpSetupWindow(engine) { Owner = this }.ShowDialog() == true) { settings.WarpConsent = WarpComponents.ConsentRevision; TrySave(); } }
+        finally { preparingCompatibility = false; UpdateState(); }
     }
     private async Task RunUi(Func<CancellationToken, Task> action, bool cancellable = false)
     {
@@ -179,10 +239,22 @@ public partial class MainWindow : Window
     private async void Connect_Click(object sender, RoutedEventArgs e) => await RunUi(async token =>
     {
         directAccess = transportOnly = false;
-        if (engine.Running) { connectionWanted = false; await engine.StopAsync(); Say("SilNet durduruldu. Ağ ayarların aynı kaldı."); return; }
+        if (engine.Running) { connectionWanted = false; await engine.StopAsync(); Say(settings.UseWarp ? "WARP bağlantısı durduruldu. Önceki WARP tercihleri geri yüklendi." : "SilNet durduruldu. Ağ ayarların aynı kaldı."); return; }
         connectionWanted = true; networkPending = false;
         if (!LocalNetwork.Capture().Connected) { Say("Ağ bağlantısı yok. Bağlantı geri geldiğinde yeniden kontrol edilecek."); return; }
-        if (settings.CompatibilityMode)
+        if (settings.UseWarp)
+        {
+            if (!WarpComponents.Ready || settings.WarpConsent != WarpComponents.ConsentRevision)
+            {
+                if (new WarpSetupWindow(engine) { Owner = this }.ShowDialog() != true) { connectionWanted = false; return; }
+                settings.WarpConsent = WarpComponents.ConsentRevision; TrySave();
+            }
+            if (WarpComponents.RestartPending) { connectionWanted = false; Say("WARP kurulumu tamamlandı. Windows'u yeniden başlatıp tekrar Bağlan'a bas.", true); return; }
+            Say("Resmî WARP bağlantısı hazırlanıyor. İptal düğmesiyle durdurabilirsin.");
+            await engine.StartWarpAsync(settings.WarpConsent == WarpComponents.ConsentRevision, token);
+            await ProbeAndRemember(token); return;
+        }
+        if (AppMode)
         {
             if (!CompatibilityComponents.Ready && new CompatibilitySetupWindow(engine) { Owner = this }.ShowDialog() != true) { connectionWanted = false; return; }
             if (CompatibilityComponents.RestartPending) { connectionWanted = false; Say("Bileşenler kuruldu. Windows'u yeniden başlattıktan sonra Bağlan'a bas.", true); return; }
@@ -198,7 +270,7 @@ public partial class MainWindow : Window
             await ProbeAndRemember(token);
         }
     }, true);
-    private string[] TestHosts() => settings.CompatibilityMode ? settings.Compatibility.TestHosts : TargetService.TestTargets(settings.Hosts).Select(x => x.Host).ToArray();
+    private string[] TestHosts() => AppMode ? settings.Compatibility.TestHosts : TargetService.TestTargets(settings.Hosts).Select(x => x.Host).ToArray();
     private async Task<ProbeResult[]> ProbeAll(CancellationToken token)
         => await ProbeHosts(TestHosts(), token);
     private async Task<ProbeResult[]> ProbeHosts(string[] hosts, CancellationToken token)
@@ -207,7 +279,7 @@ public partial class MainWindow : Window
         var progress = new Progress<(int Done, int Total)>(p => { if (busy && !closing) Notice.Text = $"HTTPS kontrolü · {p.Done}/{p.Total} hedef tamamlandı"; });
         var proxy = engine.Proxy?.CreateProxy();
         var results = await Diagnostics.ProbeManyAsync(hosts, token, progress, proxy is null ? null : (host, ct) => Diagnostics.ProbeThroughProxyAsync(host, ct, proxy));
-        if (generation != networkGeneration || network != LocalNetwork.Key(settings.ProviderId)) throw new OperationCanceledException("Test sırasında ağ değişti.");
+        if (!settings.UseWarp && (generation != networkGeneration || network != LocalNetwork.Key(settings.ProviderId))) throw new OperationCanceledException("Test sırasında ağ değişti.");
         var names = TargetService.TestTargets(settings.Hosts).ToDictionary(x => x.Host, x => x.Name, StringComparer.OrdinalIgnoreCase);
         results = results.Select(x => x with { Name = names.GetValueOrDefault(x.Host, x.Host) }).ToArray();
         ResultsList.ItemsSource = results; int count = results.Count(x => x.Success);
@@ -223,12 +295,12 @@ public partial class MainWindow : Window
     }
     private async Task ProbeAndRemember(CancellationToken token)
     {
-        if (settings.CompatibilityMode && TestHosts().Length == 0)
+        if (AppMode && TestHosts().Length == 0)
         {
             Say("Seçili özel uygulama yönlendiriliyor. HTTPS kontrolü için uygulama seçiminde bir alan adı ekleyebilirsin."); return;
         }
         string network = LocalNetwork.Key(settings.ProviderId); var results = await ProbeAll(token);
-        if (engine.Running && !settings.CompatibilityMode) Remember(results, network);
+        if (engine.Running && !settings.CompatibilityMode && !settings.UseWarp) Remember(results, network);
         if (!engine.Running) { directAccess = results.All(x => x.Success); transportOnly = !directAccess && results.All(x => x.TransportReachable); }
         Say($"HTTPS kontrolü: {results.Count(x => x.Success)}/{results.Length} site yanıt verdi. Ayrıntılar Tanılama’da.");
     }
@@ -289,13 +361,13 @@ public partial class MainWindow : Window
     private void TrySave() { try { settings.Save(); } catch (Exception ex) { Say("Ayar kaydedilemedi: " + ex.Message, true); } }
     private void SetServiceChips()
     {
-        DiscordChip.IsChecked = settings.CompatibilityMode ? settings.Compatibility.Discord : settings.Hosts.Contains("discord.com"); RobloxChip.IsChecked = settings.CompatibilityMode ? settings.Compatibility.Roblox : settings.Hosts.Contains("roblox.com"); WattpadChip.IsChecked = settings.Hosts.Contains("wattpad.com");
+        DiscordChip.IsChecked = AppMode ? settings.Compatibility.Discord : settings.Hosts.Contains("discord.com"); RobloxChip.IsChecked = AppMode ? settings.Compatibility.Roblox : settings.Hosts.Contains("roblox.com"); WattpadChip.IsChecked = settings.Hosts.Contains("wattpad.com");
     }
     private void Service_Changed(object sender, RoutedEventArgs e)
     {
         if (!initialized || busy || sender is not CheckBox chip) return;
         if (engine.Running) return;
-        if (settings.CompatibilityMode)
+        if (AppMode)
         {
             try
             {
@@ -314,7 +386,7 @@ public partial class MainWindow : Window
     private void MoreApps_Click(object sender, RoutedEventArgs e)
     {
         if (busy || engine.Running) { Say("Uygulama seçimini değiştirmek için önce bağlantıyı durdur."); return; }
-        if (settings.CompatibilityMode)
+        if (AppMode)
         {
             preparingCompatibility = true; UpdateState();
             try
@@ -365,6 +437,7 @@ public partial class MainWindow : Window
     }
     private void NetworkChanging()
     {
+        if (settings.UseWarp) return; // The official client owns reconnection and tunnel route changes.
         if (closing || LocalNetwork.Capture().Fingerprint == lastNetwork) return;
         networkGeneration++; networkPending = true; networkSettled = false;
         directAccess = transportOnly = false; cancellation?.Cancel();
@@ -373,6 +446,7 @@ public partial class MainWindow : Window
     }
     private void QueueNetworkValidation()
     {
+        if (settings.UseWarp) return;
         if (!networkPending || !networkSettled || !connectionWanted || busy || updating || preparingCompatibility || closing) return;
         Dispatcher.BeginInvoke(async () =>
         {
@@ -384,7 +458,7 @@ public partial class MainWindow : Window
                 directAccess = transportOnly = false;
                 if (!LocalNetwork.Capture().Connected) { Say("Ağ bağlantısı kesildi. Bağlantı geri geldiğinde yeniden kontrol edilecek."); return; }
                 Say("Ağ değişti. Seçili uygulamalar yeni bağlantıda yeniden doğrulanıyor…");
-                if (settings.CompatibilityMode)
+                if (AppMode)
                 {
                     if (!CompatibilityComponents.Ready || CompatibilityComponents.RestartPending) { Say("Uyumluluk bileşenlerini hazırla ve gerekiyorsa Windows'u yeniden başlat."); return; }
                     await engine.StartCompatibilityAsync(settings.Compatibility); await ProbeAndRemember(token);
@@ -415,6 +489,8 @@ public partial class MainWindow : Window
         PowerOrbit.LayoutTransform = new ScaleTransform(stacked ? 0.78 : 1, stacked ? 0.78 : 1);
         HeroTitle.FontSize = stacked ? 24 : 28;
         HeroCard.Padding = stacked ? new Thickness(18) : new Thickness(26, 30, 26, 30);
+        OptionsPanel.Visibility = settings.UseWarp ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumnSpan(HeroCard, settings.UseWarp ? 3 : 1);
     }
     private void Navigate(object sender, RoutedEventArgs e) => ShowPage((string)((Button)sender).Tag);
     internal void ShowPage(string page)
@@ -549,7 +625,7 @@ public partial class MainWindow : Window
     {
         if (!exitRequested && !preview) { e.Cancel = true; HideToTray(); return; }
         if (allowClose) return; e.Cancel = true; if (closing) return;
-        closing = true; updateTimer?.Stop(); networkMonitor?.Dispose(); cancellation?.Cancel(); IsEnabled = false; await Task.Yield();
+        closing = true; updateTimer?.Stop(); warpTimer?.Stop(); networkMonitor?.Dispose(); cancellation?.Cancel(); IsEnabled = false; await Task.Yield();
         while (busy) await Task.Delay(100);
         await engine.DisposeAsync(); if (tray is not null) { tray.Visible = false; tray.Dispose(); tray = null; } allowClose = true; Close(); Application.Current.Shutdown();
     }

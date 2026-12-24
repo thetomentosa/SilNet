@@ -75,6 +75,7 @@ public static class SmokeTests
         await UpdateTests.RunAsync(checks);
         await ConnectionTests.RunAsync(checks);
         await CompatibilityTests.RunAsync(checks);
+        await WarpTests.RunAsync(checks);
         checks.Add("NOT RUN: Yönetici izniyle WinDivert yükleme / gerçek ISS erişimi / UDP");
         await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
     }

@@ -76,12 +76,12 @@ public static class CompatibilityComponents
         }
         return id;
     }
-    private static void AssertNoLinks(string directory)
+    internal static void AssertNoLinks(string directory)
     {
         for (var item = new DirectoryInfo(directory); item is not null; item = item.Parent)
             if (item.Exists && item.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Bileşen klasöründe bağlantı/junction kullanılamaz.");
     }
-    private static void SecureDirectory(string path)
+    internal static void SecureDirectory(string path, bool shared = false)
     {
         AssertNoLinks(path); Directory.CreateDirectory(path);
         var security = new DirectorySecurity(); security.SetAccessRuleProtection(true, false);
@@ -89,13 +89,13 @@ public static class CompatibilityComponents
         security.SetOwner(admin);
         foreach (var sid in new[] { admin, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) })
             security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-        security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ReadAndExecute, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(shared ? new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null) : WindowsIdentity.GetCurrent().User!, FileSystemRights.ReadAndExecute, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(path).SetAccessControl(security);
     }
     internal static async Task<bool> InstallAsync(string id, Action<string> log)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-f0-9]{32}$")) throw new IOException("Geçersiz bileşen indirmesi.");
-        SecureDirectory(Path.GetDirectoryName(Root)!); SecureDirectory(Root);
+        SecureDirectory(Path.GetDirectoryName(Root)!, shared: true); SecureDirectory(Root);
         string staging = Path.Combine(Root, "packages"); SecureDirectory(staging);
         bool restart = !File.Exists(ReadyFile);
         foreach (var package in Packages.OrderBy(p => p.Id == "vcredist" ? 0 : p.Id == "driver" ? 1 : 2))

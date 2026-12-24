@@ -9,7 +9,7 @@ using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 namespace SilNet;
-public sealed record WireMessage(string Kind, string Text = "", string[]? Hosts = null, string Id = "", bool SecureDns = true, bool IncludeQuic = false, string Network = "", string DnsSession = "", ProxyConnectionInfo? Proxy = null, CompatibilityOptions? Compatibility = null);
+public sealed record WireMessage(string Kind, string Text = "", string[]? Hosts = null, string Id = "", bool SecureDns = true, bool IncludeQuic = false, string Network = "", string DnsSession = "", ProxyConnectionInfo? Proxy = null, CompatibilityOptions? Compatibility = null, bool WarpConsent = false, WarpConnectionInfo? Warp = null);
 public sealed class EngineCommandException(string message) : IOException(message);
 
 public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
@@ -23,6 +23,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
         public TaskCompletionSource<WireMessage>? Pending;
         public string RequestId = "";
         public bool Closed;
+        public readonly SemaphoreSlim WriteGate = new(1);
     }
     private Connection? connection;
     private readonly SemaphoreSlim operations = new(1);
@@ -31,6 +32,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     public bool Running { get; private set; }
     internal string DnsSessionId { get; private set; } = "";
     public ProxyConnectionInfo? Proxy { get; private set; }
+    public WarpConnectionInfo? Warp { get; private set; }
     private async Task<Connection> ConnectAsync()
     {
         if (connection is { Closed: false } existing && existing.Pipe.IsConnected && !existing.Process.HasExited) return existing;
@@ -77,9 +79,10 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
                 if (msg.Kind == "ready" || msg.Id == "hello") { current.Ready.TrySetResult(msg); continue; }
                 if (msg.Kind == "log") { Log?.Invoke(msg.Text); continue; }
                 if (!ReferenceEquals(connection, current)) continue;
-                if (msg.Kind == "started") { Running = true; DnsSessionId = msg.DnsSession; Proxy = msg.Proxy; }
+                if (msg.Kind == "started" && msg.Id == current.RequestId) { Running = true; DnsSessionId = msg.DnsSession; Proxy = msg.Proxy; Warp = msg.Warp; }
+                if (msg.Kind == "warpstate" && msg.Id == current.RequestId) Warp = msg.Warp;
                 if (msg.Kind is "stopped" or "exited" or "error") DnsSessionId = "";
-                if (msg.Kind is "stopped" or "paused" or "exited" or "error") Proxy = null;
+                if (msg.Kind is "stopped" or "paused" or "exited" or "error") { Proxy = null; Warp = null; }
                 if (msg.Kind is "stopped" or "paused" or "exited" or "error") Running = false;
                 if (msg.Id == current.RequestId) current.Pending?.TrySetResult(msg);
                 if (msg.Kind == "exited") { Log?.Invoke("Motor durdu: " + msg.Text); Disconnected?.Invoke(); }
@@ -91,17 +94,29 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
             current.Closed = true;
             var error = new IOException("Bağlantı yardımcısı kapandı. Yeniden Bağlan’a basın. Ayrıntı: " + AppLog.DirectoryPath);
             current.Ready.TrySetException(error); current.Pending?.TrySetException(error);
-            if (ReferenceEquals(connection, current)) { Running = false; Proxy = null; Disconnected?.Invoke(); }
+            if (ReferenceEquals(connection, current)) { Running = false; Proxy = null; Warp = null; Disconnected?.Invoke(); }
         }
     }
-    private async Task<WireMessage> CommandAsync(WireMessage command, TimeSpan? timeout = null)
+    private async Task WriteAsync(Connection current, WireMessage message)
+    {
+        await current.WriteGate.WaitAsync();
+        try { await current.Writer!.WriteLineAsync(JsonSerializer.Serialize(message)); }
+        finally { current.WriteGate.Release(); }
+    }
+    private async Task CancelWarpAsync()
+    {
+        try { if (connection is { Closed: false, Writer: not null } current && current.Pipe.IsConnected) await WriteAsync(current, new("warp-cancel")); } catch { }
+    }
+    private async Task<WireMessage> CommandAsync(WireMessage command, TimeSpan? timeout = null, CancellationToken ct = default)
     {
         await operations.WaitAsync();
         try
         {
             var current = await ConnectAsync();
+            ct.ThrowIfCancellationRequested();
             current.RequestId = Guid.NewGuid().ToString("N"); current.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            await current.Writer!.WriteLineAsync(JsonSerializer.Serialize(command with { Id = current.RequestId }));
+            await WriteAsync(current, command with { Id = current.RequestId });
+            if (command.Kind == "warp-start" && ct.IsCancellationRequested) await CancelWarpAsync();
             var result = await current.Pending.Task.WaitAsync(timeout ?? TimeSpan.FromSeconds(30));
             current.Pending = null;
             if (result.Kind == "error") throw new EngineCommandException(result.Text);
@@ -113,7 +128,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     }
     private void CloseConnection()
     {
-        var previous = connection; connection = null; Running = false; DnsSessionId = ""; Proxy = null;
+        var previous = connection; connection = null; Running = false; DnsSessionId = ""; Proxy = null; Warp = null;
         if (previous is null) return;
         previous.Pipe.Dispose(); previous.Process.Dispose();
     }
@@ -126,7 +141,15 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     public async Task InstallCompatibilityAsync(string downloadId) => await CommandAsync(new("compat-install", downloadId), TimeSpan.FromMinutes(12));
     public async Task StartCompatibilityAsync(CompatibilityOptions? options = null) => await CommandAsync(new("compat-start", Compatibility: options ?? new()));
     public async Task RemoveCompatibilityAsync() => await CommandAsync(new("compat-remove"));
-    public async Task StopAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("stop")); }
+    public async Task StopAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("stop"), TimeSpan.FromSeconds(90)); }
+    public async Task InstallWarpAsync(string id) => await CommandAsync(new("warp-install", id), TimeSpan.FromMinutes(10));
+    public async Task StartWarpAsync(bool consent, CancellationToken ct)
+    {
+        using var registration = ct.Register(() => { _ = CancelWarpAsync(); });
+        try { await CommandAsync(new("warp-start", WarpConsent: consent), TimeSpan.FromMinutes(5), ct); ct.ThrowIfCancellationRequested(); }
+        catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+    }
+    public async Task RefreshWarpAsync() => await CommandAsync(new("warp-status"));
     public async ValueTask DisposeAsync()
     {
         try { await StopAsync(); } catch { }
@@ -163,6 +186,7 @@ public static class EngineWorker
         using var dns = new RetainedResource<DnsBypass>();
         string dnsId = "";
         CompatibilitySession? compatibility = null;
+        WarpSession? warp = null;
         if (Directory.Exists(CompatibilityComponents.Root))
             try { CompatibilityFirewall.Remove(); } catch (Exception ex) { AppLog.Write("Compatibility stale rule cleanup", ex.Message); }
         var lifetime = new object();
@@ -172,6 +196,7 @@ public static class EngineWorker
             {
             var previous = engine; engine = null; job?.Dispose(); job = null;
             compatibility?.Dispose(); compatibility = null;
+            warp?.Cancel(); warp?.Dispose(); warp = null;
             if (!keepDns) { dns.Dispose(); dnsId = ""; }
             if (previous is not null) { try { if (!previous.HasExited) previous.Kill(true); previous.WaitForExit(4000); } catch { } previous.Dispose(); }
             if (temporaryHosts is not null) { try { File.Delete(temporaryHosts); } catch { } temporaryHosts = null; }
@@ -188,6 +213,37 @@ public static class EngineWorker
                     if (line.Length > 60000) throw new IOException("Geçersiz istek.");
                     var command = JsonSerializer.Deserialize<WireMessage>(line) ?? throw new IOException("Geçersiz istek."); id = command.Id;
                     if (command.Kind == "ping") { await Send(new("pong", Id: id)); continue; }
+                    if (command.Kind == "warp-cancel") { warp?.Cancel(); continue; }
+                    if (command.Kind == "warp-install") { Stop(); await WarpComponents.InstallAsync(command.Text, text => { _ = Send(new("log", text)); }); await Send(new("warpready", Id: id)); continue; }
+                    if (command.Kind == "warp-status") { if (warp is null) throw new IOException("SilNet WARP oturumu yok."); var health = await warp.HealthAsync(); await Send(new("warpstate", Id: id, Warp: health)); continue; }
+                    if (command.Kind == "warp-start")
+                    {
+                        Stop();
+                        if (Diagnostics.Conflicts().Length > 0) throw new IOException("WARP'tan önce diğer DPI uygulamalarını kapat.");
+                        warp = new WarpSession(text => { _ = Send(new("log", text)); });
+                        var activeWarp = warp; string request = id;
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                var info = await activeWarp.ConnectAsync(command.WarpConsent);
+                                bool current; lock (lifetime) current = ReferenceEquals(warp, activeWarp);
+                                if (current) await Send(new("started", "warp", Id: request, Warp: info));
+                            }
+                            catch (Exception ex)
+                            {
+                                string error = ex is OperationCanceledException ? "WARP bağlantısı iptal edildi." : ex.Message;
+                                try { lock (lifetime) if (ReferenceEquals(warp, activeWarp)) Stop(); }
+                                catch (Exception cleanup) { AppLog.Write("WARP cleanup", cleanup.ToString()); error += " Önceki WARP oturumu tam temizlenemedi; resmî istemciden bağlantıyı kontrol et."; }
+                                try
+                                {
+                                    await Send(new("error", error, Id: request));
+                                }
+                                catch (Exception closed) when (closed is IOException or ObjectDisposedException) { }
+                            }
+                        });
+                        continue;
+                    }
                     if (command.Kind == "stop") { Stop(); await Send(new("stopped", Id: id)); continue; }
                     if (command.Kind == "pause") { Stop(keepDns: true); await Send(new("paused", Id: id)); continue; }
                     if (command.Kind == "compat-install")

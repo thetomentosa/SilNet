@@ -16,6 +16,12 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, error) => { AppLog.Write("Task", error.Exception.ToString()); error.SetObserved(); };
         try
         {
+            if (e.Args.Length == 2 && e.Args[0] == "--warp-ci-test")
+            {
+                try { await WarpIntegrationTests.RunAsync(e.Args[1]); Shutdown(0); }
+                catch (Exception ex) { if (!File.Exists(e.Args[1])) File.WriteAllText(e.Args[1], ex.ToString()); Shutdown(1); }
+                return;
+            }
             if (e.Args.Length == 2 && e.Args[0] is "--compatibility-ci-test" or "--compat-route-probe" or "--compat-sni-probe" or "--compat-roblox-sni-probe")
             {
                 try
@@ -107,6 +113,7 @@ public partial class App : Application
             if (preview)
             {
                 if (e.Args.Contains("compat")) window.PreviewCompatibility(new());
+                if (e.Args.Contains("warp")) window.PreviewWarp();
                 if (e.Args.Length >= 3) window.ShowPage(e.Args[2]);
                 if (e.Args.Length >= 4 && e.Args[3] == "compact") { window.Width = 720; window.Height = 660; }
                 window.Left = -10000; window.Top = -10000; window.ShowInTaskbar = false; window.Show();

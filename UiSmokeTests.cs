@@ -11,6 +11,7 @@ internal static class UiSmokeTests
     internal static async Task RunAsync(MainWindow window, string destination)
     {
         var results = new List<string>();
+        window.PreviewCompatibility(null);
         void Check(bool valid, string label)
         {
             if (!valid) throw new InvalidOperationException("UI FAIL: " + label);
@@ -40,7 +41,7 @@ internal static class UiSmokeTests
                 }
                 if (page == "settings")
                 {
-                    Check(Element("CompatibilityCheck").IsVisible && Element("CompatibilityCheck").ActualWidth > 180, $"{size.Item1}px: Discord compatibility control is visible and usable");
+                    Check(Element("ConnectionModePicker").IsVisible && Element("ConnectionModePicker").ActualWidth > 180, $"{size.Item1}px: connection mode control is visible and usable");
                     var scroll = (ScrollViewer)window.FindName("PageScroll");
                     scroll.ScrollToBottom();
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -63,6 +64,19 @@ internal static class UiSmokeTests
         Check(((CheckBox)selection.FindName("RobloxChoice")).IsChecked == true && ((CheckBox)selection.FindName("DiscordChoice")).IsChecked == true, "Compatibility picker preserves default Discord and Roblox choices");
         Check(((FrameworkElement)selection.Content).ActualWidth > 400, "Compatibility picker has usable content width");
         selection.Close();
+        window.PreviewWarp();
+        foreach (double width in new[] { 640d, 720d, 1180d })
+        {
+            window.Width = width; window.ShowPage("home");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+            Check(Element("OptionsPanel").Visibility == Visibility.Collapsed && Grid.GetColumnSpan(Element("HeroCard")) == 3, $"{width}px: WARP home has one connection action without ISP/app selectors");
+            window.ShowPage("settings"); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+            Check(Element("WarpSettingsCard").IsVisible && !Element("CompatibilityCard").IsVisible, $"{width}px: WARP settings show the official client setup");
+        }
+        var consent = new WarpSetupWindow(new EngineClient(false)) { Left = -10000, Top = -10000, ShowInTaskbar = false };
+        consent.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(!((Button)consent.FindName("InstallButton")).IsEnabled && ((CheckBox)consent.FindName("ConsentCheck")).IsChecked != true, "WARP setup requires explicit unchecked-by-default Cloudflare consent");
+        consent.Close();
         await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
     }
 }

@@ -60,6 +60,8 @@ public sealed class Settings
     public string LastNotifiedUpdate { get; set; } = "";
     public bool Automatic { get; set; } = true;
     public bool CompatibilityMode { get; set; }
+    public bool UseWarp { get; set; } = true;
+    public string WarpConsent { get; set; } = "";
     public CompatibilityOptions Compatibility { get; set; } = new();
     public bool SecureDns { get; set; } = true;
     public bool UseQuic { get; set; }

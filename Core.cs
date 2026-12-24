@@ -59,10 +59,6 @@ public sealed class Settings
     public bool AutoUpdates { get; set; } = true;
     public string LastNotifiedUpdate { get; set; } = "";
     public bool Automatic { get; set; } = true;
-    public bool CompatibilityMode { get; set; }
-    public bool UseWarp { get; set; } = true;
-    public string WarpConsent { get; set; } = "";
-    public CompatibilityOptions Compatibility { get; set; } = new();
     public bool SecureDns { get; set; } = true;
     public bool UseQuic { get; set; }
     public bool OnboardingComplete { get; set; }
@@ -77,14 +73,13 @@ public sealed class Settings
             var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new();
             Profile.Find(settings.ProfileId); settings.ProviderId = Provider.Find(settings.ProviderId).Id;
             settings.Networks = (settings.Networks ?? new()).Where(p => p.Value is not null && Profile.All.Any(profile => profile.Id == p.Value.ProfileId)).ToDictionary(p => p.Key, p => p.Value);
-            settings.Compatibility = (settings.Compatibility ?? new()).Validate();
             settings.Hosts = Domains.Parse(string.Join('\n', settings.Hosts)); return settings;
         }
         catch { return new(); }
     }
     public void Save()
     {
-        Profile.Find(ProfileId); Hosts = Domains.Parse(string.Join('\n', Hosts)); Compatibility = Compatibility.Validate();
+        Profile.Find(ProfileId); Hosts = Domains.Parse(string.Join('\n', Hosts));
         Directory.CreateDirectory(DirectoryPath);
         File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(FilePath + ".tmp", FilePath, true);
@@ -134,11 +129,27 @@ public static class Diagnostics
             finally { slots.Release(); }
         }));
     }
+    internal static Uri ProbeUri(string host) => new(host switch
+    {
+        "discord.com" => "https://discord.com/api/v10/gateway",
+        "roblox.com" => "https://clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer",
+        _ => "https://" + host + "/"
+    });
+    internal static bool ValidServiceBody(string host, string body)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            return host switch
+            {
+                "discord.com" => json.RootElement.TryGetProperty("url", out var url) && Uri.TryCreate(url.GetString(), UriKind.Absolute, out var gateway) && gateway.Scheme == "wss",
+                "roblox.com" => json.RootElement.TryGetProperty("clientVersionUpload", out var version) && version.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(version.GetString()),
+                _ => true
+            };
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return false; }
+    }
     public static async Task<ProbeResult> ProbeAsync(string host, CancellationToken cancellation = default)
-        => await ProbeCoreAsync(host, cancellation, null);
-    public static async Task<ProbeResult> ProbeThroughProxyAsync(string host, CancellationToken cancellation, System.Net.IWebProxy proxy)
-        => await ProbeCoreAsync(host, cancellation, proxy);
-    private static async Task<ProbeResult> ProbeCoreAsync(string host, CancellationToken cancellation, System.Net.IWebProxy? proxy)
     {
         host = Domains.Normalize(host);
         var watch = Stopwatch.StartNew();
@@ -147,27 +158,36 @@ public static class Diagnostics
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            deadline.CancelAfter(TimeSpan.FromSeconds(proxy is null ? 8 : 20));
-            if (proxy is null)
-            {
-                var addresses = await System.Net.Dns.GetHostAddressesAsync(host, deadline.Token);
-                dnsMilliseconds = watch.ElapsedMilliseconds; dnsCompleted = true;
-                if (addresses.Any(ip => ip.ToString() == "195.175.254.2")) return new(host, false, "DNS engelleme yanıtı algılandı; şifreli DNS gerekli", watch.ElapsedMilliseconds, dnsMilliseconds);
-            }
-            else dnsCompleted = true; // DNS is resolved inside the selected local SOCKS route, not the system resolver.
-            using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = proxy is not null, Proxy = proxy };
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(proxy is null ? 12 : 25), DefaultRequestVersion = System.Net.HttpVersion.Version11, DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact };
-            string path = host == "discord.com" ? "/api/v10/gateway" : "/";
-            using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + host + path);
+            deadline.CancelAfter(TimeSpan.FromSeconds(8));
+            var uri = ProbeUri(host);
+            var addresses = await System.Net.Dns.GetHostAddressesAsync(uri.Host, deadline.Token);
+            dnsMilliseconds = watch.ElapsedMilliseconds; dnsCompleted = true;
+            if (addresses.Any(ip => ip.ToString() == "195.175.254.2")) return new(host, false, "DNS engelleme yanıtı algılandı; şifreli DNS gerekli", watch.ElapsedMilliseconds, dnsMilliseconds);
+            using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12), DefaultRequestVersion = System.Net.HttpVersion.Version11, DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact };
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.UserAgent.ParseAdd("SilNet/" + Updates.CurrentVersion);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             // 4xx responses prove TLS/HTTP transport, but do not prove application access.
             var success = (int)response.StatusCode is >= 200 and < 400;
+            if (success && host is "discord.com" or "roblox.com")
+            {
+                await using var body = await response.Content.ReadAsStreamAsync(deadline.Token);
+                using var buffer = new MemoryStream(); byte[] bytes = new byte[2048]; int read;
+                while ((read = await body.ReadAsync(bytes, deadline.Token)) > 0)
+                {
+                    if (buffer.Length + read > 32768) return new(host, false, "HTTPS alındı; hizmet yanıtı beklenen boyutu aşıyor", watch.ElapsedMilliseconds, dnsMilliseconds, (int)response.StatusCode);
+                    buffer.Write(bytes, 0, read);
+                }
+                if (!ValidServiceBody(host, System.Text.Encoding.UTF8.GetString(buffer.ToArray())))
+                    return new(host, false, "HTTPS alındı; beklenen hizmet API yanıtı doğrulanamadı", watch.ElapsedMilliseconds, dnsMilliseconds, (int)response.StatusCode);
+            }
             return new(host, success, success ? "HTTPS yanıtı alındı" : $"Sunucuya ulaşıldı · HTTP {(int)response.StatusCode}. Uygulama erişimi doğrulanmadı.", watch.ElapsedMilliseconds, dnsMilliseconds, (int)response.StatusCode);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
         catch (TaskCanceledException) { return Failure("Bağlantı zaman aşımına uğradı"); }
         catch (OperationCanceledException) { return Failure("Bağlantı zaman aşımına uğradı"); }
+        catch (IOException) { return Failure("Hizmet yanıtı tamamlanamadı"); }
         catch (System.Net.Sockets.SocketException) { return Failure("DNS çözümlenemedi"); }
         catch (HttpRequestException ex) { return Failure(ex.HttpRequestError switch { HttpRequestError.NameResolutionError => "DNS çözümlenemedi", HttpRequestError.SecureConnectionError => "Güvenli bağlantı kurulamadı", _ => "HTTPS bağlantısı kurulamadı" }); }
     }

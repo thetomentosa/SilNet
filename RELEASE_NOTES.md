@@ -1,18 +1,22 @@
-SilNet 0.8.0 — Tek Bağlan ile resmî Cloudflare WARP
+SilNet 0.9.0 — Harici uygulamasız bağlantı
 
-- Varsayılan WARP bağlantısı sağlayıcı veya uygulama seçmeden cihazın TCP/UDP internet trafiğini Cloudflare ağına taşır. Cloudflare'ın varsayılan yönlendirme ve yerel ağ istisnaları korunur.
-- Resmî istemci eksikse ilk kullanım onayından sonra yaklaşık 69 MB paket indirilir. Sabit sürüm/boyut, SHA-256 ve Windows Cloudflare yayıncı imzası doğrulanır; yönetici izni gerekir.
-- MASQUE otomatik UDP/HTTPS, HTTPS/TCP ve WireGuard adayları denenir. Komutun başarılı olması yeterli sayılmaz; HTTPS isteğinin gerçekten WARP tünelinden geçtiği doğrulanır.
-- Durdur, İptal ve Çıkış bağlantıyı kapatıp SilNet'in değiştirdiği önceki mod/protokol tercihlerini geri yükler. Ani kapanışta kalan oturum kaydı sonraki Bağlan veya kaldırma sırasında kurtarılır.
-- Önceden etkin ya da kurumsal WARP kaydı devralınmaz. Eski bir Cloudflare kurulumu sessizce değiştirilmez.
-- Ağ değişiminde erişim yeniden doğrulanır. Resmî istemci yeniden bağlanmayı yönetir; SilNet doğrulanamayan bağlantıyı başarılı göstermez ve sessizce doğrudan bağlantıya geçmez.
-- Standart DPI ve Seçili uygulamalar yöntemleri Ayarlar → Bağlantı yöntemi altında korunur. Eski sağlayıcı/uygulama tercihleri silinmez. WARP bağlantısı WinDivert veya ProxiFyre başlatmaz.
+- WARP, ByeDPI ve ProxiFyre kurulum ve bağlantı akışları kaldırıldı. Paketle gelen Zapret2 ana motor olarak kullanılır.
+- Otomatik seçim önce doğrudan erişimi, sonra yalnız şifreli DNS'i dener. DNS yeterliyse Zapret2 alt süreci başlamaz.
+- DNS'in kısmi sonucu daha iyiyse yeniden doğrulanarak korunur.
+- Discord gateway ve Roblox WindowsPlayer sürüm API yanıtları kontrol edilir. Bu testler kullanıcı girişi, ses veya oyun oturumu garantisi değildir.
 
-Kullanım: SilNet'i aç → Bağlan → ilk kullanımda Cloudflare koşullarını onayla → gerekirse kurulum iznini ver. Kurulum yeniden başlatma isterse Windows'u yeniden başlat.
+0.8 kullanıcıları: Eski SilNet'i tepsiden tamamen kapatın; varsa resmî WARP uygulamasında bağlantıyı kesin. Önceden yüklenen Cloudflare ve paylaşılan sürücüler otomatik kaldırılmaz. Yeni SilNet bunlara ihtiyaç duymaz. Hedefler ve sağlayıcı tercihleri korunur.
 
-WARP internet rotasını değiştirir; Remote Play'in internet trafiği ve diğer oyunlar da tünelden geçebilir. Her ISS/site/oyunda çalışma, anonimlik, anti-cheat uyumu veya sıfır ping etkisi garanti edilmez. Türkiye ISS'lerinde gerçek oyun/Discord ses/PS5 oturumu ölçülmedi; otomatik Windows testlerinde gerçek WARP tüneli, HTTPS erişimi, iptal ve çökme sonrası kurtarma sınandı.
+- Seçili uygulamaların tamamı için birer web hedefi ve özel alan adları test edilir; üç hedef sınırı kaldırıldı.
+- En fazla dört eşzamanlı istek. Profil denemeleri başarısız hedeflere odaklanır; kazanan yöntem tam listede yeniden doğrulanır.
+- HTTP 403/429/5xx sunucu yanıtı ile DNS/HTTPS bağlantı hatası ayrılır. Uygulama erişimi doğrulanmadan tam başarı gösterilmez.
+- Profil geçişlerinde aynı ağ ve hedefler için DNS oturumu korunur. Ağ/hedef değişimi veya Durdur, DNS oturumunu temizler.
+- Aynı DNS soruları sürerken birleştirilir; başarısız sorgu sonraki denemeyi 30 saniye kilitlemez.
+- Wi-Fi/Ethernet/ağ profili değişiminde eski sonuçlar geçersiz kılınır ve kullanıcı bağlantı istemişse yeni ağda tekrar doğrulanır. İptal/Durdur tercihi korunur.
+- Otomatik aramada 90 saniyelik test bütçesi uygulanır; Windows izin beklemesi ve kapanış süreleri buna dahil değildir. HTTPS ölçümleri ses/oyun pingi değildir.
 
-Küçük: SilNet-Setup-0.8.0-win-x64.exe
-Tam: SilNet-Setup-Full-0.8.0-win-x64.exe
-Windows 10/11 x64. SilNet ve temel WARP bağlantısı ücretsizdir. WARP+ satın alınmaz. İlk WARP hazırlığı her iki pakette de internet gerektirir.
-Cloudflare WARP ayrı bir uygulama/hizmettir ve SilNet kaldırılırken korunur; istenirse Windows Yüklü uygulamalar'dan ayrıca kaldırılabilir.
+0.5.0 kullanıcıları uygulamadaki Güncelle düğmesini kullanabilir. Daha eski sürümler kurulum paketini bir kez elle yüklemelidir.
+
+[Küçük kurulum](https://github.com/thetomentosa/SilNet/releases/download/v0.9.0/SilNet-Setup-0.9.0-win-x64.exe) · [Tam kurulum](https://github.com/thetomentosa/SilNet/releases/download/v0.9.0/SilNet-Setup-Full-0.9.0-win-x64.exe)
+
+Windows 10/11 x64. Ücretsiz ve açık kaynak. Her ISS'de erişim, Remote Play/anti-cheat uyumluluğu veya sıfır ping artışı garantisi verilmez. Şifreli DNS aşaması da WinDivert kullanır.

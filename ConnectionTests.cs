@@ -11,6 +11,12 @@ internal static class ConnectionTests
         var all = TargetService.TestTargets(TargetService.All.SelectMany(x => x.Hosts).Append("private.example.com").ToArray());
         Check(all.Length == 15 && TargetService.All.All(s => all.Any(t => t.Name == s.Name)) && all.Any(t => t.Host == "private.example.com"), "14 uygulamanın tamamı ve özel alan adı test kapsamındadır");
         Check(TargetService.TestTargets(["discord.com", "youtube.com"]).Length == 2, "Discord seçilince YouTube testten düşmez");
+        Check(Diagnostics.ProbeUri("roblox.com").Host == "clientsettingscdn.roblox.com" && Diagnostics.ProbeUri("discord.com").AbsolutePath == "/api/v10/gateway", "Roblox istemci sürümü ve Discord gateway API hedefleri seçilir");
+        Check(Diagnostics.ValidServiceBody("discord.com", "{\"url\":\"wss://gateway.discord.gg\"}") && !Diagnostics.ValidServiceBody("discord.com", "<html>blocked</html>"), "Discord HTML engel sayfası API başarısı sayılmaz");
+        Check(Diagnostics.ValidServiceBody("roblox.com", "{\"clientVersionUpload\":\"version-example\"}") && !Diagnostics.ValidServiceBody("roblox.com", "{}"), "Roblox API başarısı beklenen istemci alanını gerektirir");
+        var migrated = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"UseWarp\":true,\"CompatibilityMode\":true,\"ProviderId\":\"turknet\",\"Hosts\":[\"roblox.com\"]}")!;
+        string migratedJson = System.Text.Json.JsonSerializer.Serialize(migrated);
+        Check(migrated.Hosts.SequenceEqual(["roblox.com"]) && !migratedJson.Contains("UseWarp") && !migratedJson.Contains("CompatibilityMode"), "Eski harici motor tercihleri kaldırılır; kullanıcının hedefleri korunur");
         int active = 0, peak = 0, count = 0;
         var results = await Diagnostics.ProbeManyAsync(all.Select(x => x.Host).ToArray(), default, probe: async (host, ct) =>
         {
@@ -30,6 +36,16 @@ internal static class ConnectionTests
         ProbeResult Bad(string host) => new(host, false, "DNS çözümlenemedi", 1);
         ProbeResult Denied(string host) => new(host, false, "HTTP 403", 1, 1, 403);
         Check(Denied("a.example").TransportReachable && !Denied("a.example").Success, "HTTP 403 ağ erişimi ile uygulama erişimini ayrı tutar");
+        bool dnsActive = false; int dpiStarts = 0;
+        var dnsWin = await ConnectionSearch.RunAsync(["a.example"], ["overlap"], (hosts, _) => Task.FromResult(hosts.Select(h => dnsActive ? Good(h) : Bad(h)).ToArray()),
+            (_, _) => { dpiStarts++; return Task.CompletedTask; }, () => Task.CompletedTask, () => Task.CompletedTask, _ => { }, true, default,
+            () => { dnsActive = true; return Task.CompletedTask; });
+        Check(dnsWin.DnsOnly && dpiStarts == 0 && dnsWin.Results.All(x => x.Success), "DNS yeterliyse DPI profili hiç çalıştırılmaz");
+        dnsActive = false;
+        var alreadyOpen = await ConnectionSearch.RunAsync(["a.example"], ["overlap"], (hosts, _) => Task.FromResult(hosts.Select(Good).ToArray()),
+            (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, _ => { }, true, default,
+            () => { dnsActive = true; return Task.CompletedTask; });
+        Check(alreadyOpen.Direct && !dnsActive, "Doğrudan erişim varken DNS sürücüsü başlatılmaz");
         int starts = 0, pauses = 0, stops = 0; string profile = ""; var calls = new List<string[]>();
         async Task Start(string id, CancellationToken ct) { ct.ThrowIfCancellationRequested(); profile = id; starts++; await Task.CompletedTask; }
         Task Pause() { pauses++; return Task.CompletedTask; }
@@ -69,6 +85,11 @@ internal static class ConnectionTests
             catch (OperationCanceledException) { cancelled = true; }
             Check(cancelled && stops > 0, "Yarıda kesilen profil araması motoru ve DNS oturumunu kapatır");
         }
+        dnsActive = false; dpiStarts = 0; int dnsStarts = 0;
+        var dnsPartial = await ConnectionSearch.RunAsync(["a.example", "b.example"], ["overlap"], (hosts, _) => Task.FromResult(hosts.Select(h => dnsActive && h == "a.example" ? Good(h) : Bad(h)).ToArray()),
+            (_, _) => { dpiStarts++; dnsActive = false; return Task.CompletedTask; }, () => Task.CompletedTask, () => Task.CompletedTask, _ => { }, true, default,
+            () => { dnsStarts++; dnsActive = true; return Task.CompletedTask; });
+        Check(dnsPartial.DnsOnly && dnsStarts == 2 && dpiStarts == 1 && dnsPartial.Results.Count(x => x.Success) == 1, "DPI DNS sonucunu iyileştirmezse DNS aşaması yeniden doğrulanarak korunur");
         int made = 0; Resource NewResource() { made++; return new(); }
         using (var retained = new RetainedResource<Resource>())
         {

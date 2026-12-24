@@ -1,7 +1,7 @@
 namespace SilNet;
 
 public sealed record ProbeTarget(string Name, string Host);
-public sealed record ConnectionAttempt(string? ProfileId, ProbeResult[] Results, bool Direct);
+public sealed record ConnectionAttempt(string? ProfileId, ProbeResult[] Results, bool Direct, bool DnsOnly = false);
 
 internal static class ConnectionSearch
 {
@@ -9,7 +9,7 @@ internal static class ConnectionSearch
     internal static async Task<ConnectionAttempt> RunAsync(string[] hosts, IEnumerable<string> candidates,
         Func<string[], CancellationToken, Task<ProbeResult[]>> probe,
         Func<string, CancellationToken, Task> start, Func<Task> pause, Func<Task> stop,
-        Action<string> status, bool secureDns, CancellationToken token)
+        Action<string> status, bool secureDns, CancellationToken token, Func<Task>? startDns = null)
     {
         if (hosts.Length == 0) throw new InvalidOperationException("En az bir hedef seçilmeli.");
         async Task<ProbeResult[]> Test(string[] selected)
@@ -25,8 +25,17 @@ internal static class ConnectionSearch
         if (baseline.All(x => x.TransportReachable)) return new(null, baseline, true);
         if (!secureDns && baseline.Any(x => x.Detail.StartsWith("DNS engelleme")))
             throw new InvalidOperationException("DNS engeli algılandı. Ayarlar’dan seçili sitelerde şifreli DNS seçeneğini açıp tekrar dene.");
+        ProbeResult[]? dnsResults = null;
+        if (secureDns && startDns is not null)
+        {
+            token.ThrowIfCancellationRequested(); status("Önce yalnızca şifreli DNS deneniyor…");
+            await startDns(); dnsResults = await Test(hosts);
+            if (dnsResults.All(x => x.TransportReachable)) return new(null, dnsResults, false, true);
+            await pause();
+        }
         var unresolved = baseline.Where(x => !x.TransportReachable).Select(x => x.Host).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? best = null; var bestScore = Score(baseline);
+        if (dnsResults is not null && Score(dnsResults).CompareTo(bestScore) > 0) bestScore = Score(dnsResults);
         foreach (string id in candidates.Distinct())
         {
             token.ThrowIfCancellationRequested(); status(Profile.Find(id).Name + " deneniyor…");
@@ -51,6 +60,11 @@ internal static class ConnectionSearch
         {
             await start(best, token); var confirmed = await Test(hosts);
             if (Score(confirmed).CompareTo(Score(baseline)) > 0) return new(best, confirmed, false);
+        }
+        if (dnsResults is not null && startDns is not null && Score(dnsResults).CompareTo(Score(baseline)) > 0)
+        {
+            await startDns(); var confirmed = await Test(hosts);
+            if (Score(confirmed).CompareTo(Score(baseline)) > 0) return new(null, confirmed, false, true);
         }
         await stop(); return new(null, baseline, false);
         }

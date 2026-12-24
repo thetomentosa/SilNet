@@ -15,7 +15,12 @@ internal static class NativeSessionTests
         else
         {
             await using var engine = new EngineClient(false);
+            await engine.StartDnsAsync(["silnet-test.invalid"]);
+            string dnsOnlyId = engine.DnsSessionId;
+            Check(engine.Running && engine.DnsOnly && dnsOnlyId.Length > 0, "Yalnız DNS oturumu DPI alt süreci olmadan başlatılır");
+            await engine.PauseAsync();
             await engine.StartAsync("overlap", ["silnet-test.invalid"]);
+            Check(!engine.DnsOnly && engine.DnsSessionId == dnsOnlyId, "DNS aşamasından DPI aşamasına geçerken DNS korunur");
             string original = engine.DnsSessionId;
             Check(original.Length > 0 && engine.Running, "Gerçek WinDivert DNS oturumu ve motor başlatıldı");
             await engine.PauseAsync(); Check(!engine.Running && engine.DnsSessionId == original, "Pause gerçek DNS oturumunu korur ve yalnız motoru durdurur");

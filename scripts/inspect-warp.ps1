@@ -18,6 +18,9 @@ try {
     Write-Output "Registration command exit: $LASTEXITCODE"
     & $target --accept-tos --no-ansi --json status
     & $target --accept-tos --no-ansi --json settings list
+    & $target --accept-tos --no-ansi --json tunnel protocol set MASQUE | Out-Null
+    & $target --accept-tos --no-ansi --json tunnel masque-options set h2-only | Out-Null
+    & $target --accept-tos --no-ansi --json settings list
     & $target --accept-tos --no-ansi --json registration organization
 } finally {
     & $target --accept-tos registration delete | Out-Null

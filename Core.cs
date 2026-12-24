@@ -60,6 +60,7 @@ public sealed class Settings
     public string LastNotifiedUpdate { get; set; } = "";
     public bool Automatic { get; set; } = true;
     public bool CompatibilityMode { get; set; }
+    public CompatibilityOptions Compatibility { get; set; } = new();
     public bool SecureDns { get; set; } = true;
     public bool UseQuic { get; set; }
     public bool OnboardingComplete { get; set; }
@@ -74,13 +75,14 @@ public sealed class Settings
             var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new();
             Profile.Find(settings.ProfileId); settings.ProviderId = Provider.Find(settings.ProviderId).Id;
             settings.Networks = (settings.Networks ?? new()).Where(p => p.Value is not null && Profile.All.Any(profile => profile.Id == p.Value.ProfileId)).ToDictionary(p => p.Key, p => p.Value);
+            settings.Compatibility = (settings.Compatibility ?? new()).Validate();
             settings.Hosts = Domains.Parse(string.Join('\n', settings.Hosts)); return settings;
         }
         catch { return new(); }
     }
     public void Save()
     {
-        Profile.Find(ProfileId); Hosts = Domains.Parse(string.Join('\n', Hosts));
+        Profile.Find(ProfileId); Hosts = Domains.Parse(string.Join('\n', Hosts)); Compatibility = Compatibility.Validate();
         Directory.CreateDirectory(DirectoryPath);
         File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(FilePath + ".tmp", FilePath, true);

@@ -15,7 +15,7 @@ Sağlayıcını seçip **Bağlan** düğmesine bas. SilNet erişimi kontrol eder
 - **Türkiye ISS profilleri:** Türk Telekom, Superonline, TurkNet, Vodafone Net, Kablonet ve diğer sağlayıcılar için başlangıç sıraları.
 - **14 hizmet seçimi:** Discord, Roblox, Wattpad, YouTube, Instagram ve diğer hedefler; ayrıca özel alan adı ekleme.
 - **İsteğe bağlı şifreli DNS:** seçili alan adlarının sorguları için geçici DoH desteği.
-- **Discord uyumluluk modu:** yalnızca Discord'un TCP bağlantılarını yerel ByeDPI + ProxiFyre üzerinden yönlendirir; oyunlar, Remote Play ve UDP doğrudan kalır.
+- **Discord uyumluluk modu:** Discord, Roblox ve seçtiğin uygulamaların TCP bağlantılarını yerel ByeDPI + ProxiFyre üzerinden yönlendirir; seçilmemiş oyunlar, Remote Play ve UDP doğrudan kalır.
 - **Kolay kurulum:** küçük kurulum eksik .NET'i otomatik hazırlar; tam paket internetsiz kurulur.
 - **GitHub güncelleme bildirimi:** yeni kararlı sürümü haber verir; paketi indirip doğrular ve ayarlarını koruyarak günceller.
 - **Ücretsiz ve hesapsız:** abonelik veya telemetri yok; kullanıcı ayarları yerel tutulur.
@@ -37,18 +37,19 @@ Taşınabilir ZIP de tam pakettir. Tamamını aynı klasöre çıkarıp `SilNet.
 
 Windows 10 2004 veya sonrası / Windows 11, **x64** gerektirir. ARM64 desteklenmez. İmzasız bir önizlemedir; Windows yayıncı/SmartScreen uyarısı gösterebilir. Güvenlik korumalarını otomatik kapatmaz.
 
-## Discord ile PS Remote Play / oyunları birlikte kullanma
+## Discord, Roblox ve oyunlar için uyumluluk modu
 
-**Ayarlar → Discord uyumluluk modu** seçeneğini açıp **Bağlan**'a bas. İlk kullanımda açılan kurulum gerekli bileşenleri resmi kaynaklardan indirir, sabit sürüm/SHA-256 bilgileriyle doğrular ve Windows yönetici izniyle kurar. İlk kurulumdan sonra Windows'u yeniden başlat; ardından SilNet'te tekrar Bağlan'a bas. Kurulum yeniden başlatmayı kendiliğinden zorlamaz. Modu değiştirmek için önce Durdur'a bas.
+**Ayarlar → Uygulama ve oyun uyumluluk modu → Uygulamaları seç**. Discord ve Roblox varsayılan seçilidir. **Bağlan**'a bas; ilk kullanımda gerekli bileşenler resmi kaynaklardan sabit sürüm/SHA-256 doğrulamasıyla indirilip Windows yönetici izniyle kurulur. İlk bileşen kurulumundan sonra Windows'u yeniden başlatıp tekrar Bağlan'a bas. 0.7.0'da bileşenleri hazırlamış ve yeniden başlatmış kullanıcıların yeniden kurması gerekmez.
 
-- Yalnızca mevcut Windows kullanıcısının standart Discord, Discord PTB ve Canary kurulum klasörlerindeki süreçler yönlendirilir. Tarayıcıdaki Discord veya özel kurulum klasörü bu moda dahil değildir. Açık Discord bağlantılarını yenilemek için Discord'u tepsiden kapatıp yeniden açmak gerekebilir; devam eden görüşme otomatik kapatılmaz.
-- Remote Play, Steam ve diğer oyunlar kapsama alınmaz. Discord'dan başlatılan oyunlar da yönlendirme kuralını miras almaz. UDP, yerel ağ ve Windows DNS ayarları doğrudan kalır. SilNet'e ait bir uzak trafik sunucusu kullanılmaz.
-- Discord'un **TCP** oturumları hedeflenir. Ses/ekran paylaşımı gibi UDP işlevleri doğrudan bağlantıya bağlıdır; sağlayıcı UDP'yi engelliyorsa bu mod tek başına çözüm sağlamayabilir.
-- Bu mod WinDivert motorunu başlatmaz. Başka DPI araçlarını önce kendin kapat; SilNet onların süreçlerini, servislerini veya sürücülerini silmez. Standart modu tekrar kullandıktan sonra uyumluluk moduna dönerken Windows'u yeniden başlatmak gerekebilir.
-- Discord alan adları yerel proxy içinde Google/Cloudflare DoH ile çözümlenebilir. TLS şifresi açılmaz, sertifika doğrulaması kapatılmaz. Şeffaf IP bağlantılarında açık ClientHello alan adı kullanılır; ECH, alan adı olmayan bağlantılar ve DNS'in hiç bağlantı denemesi üretemediği durumlar sınırlama oluşturabilir.
-- Küçük/tam kurulumun ikisinde de bu isteğe bağlı bileşenlerin **ilk hazırlanması internet gerektirir**. Normal kurulumun boyutu bu bileşenlerle büyütülmez. Windows Packet Filter ve Microsoft VC++ paylaşılan sistem bileşenleridir. Kaldırıcı SilNet'in özel uyumluluk dosyalarını siler, paylaşılan sürücü ve çalışma zamanını korur.
+- **Roblox Player / Studio:** sürümlü masaüstü kurulum klasörleri, tanınan Microsoft Store paket yolu ve kullanıcının kayıtlı Roblox başlatıcısı için kurallar vardır. Özel kurulum kullanıyorsan gerçek `.exe` dosyasını ekleyebilirsin. Player'ı veya Discord'u tepsiden kapatıp yeniden açmak mevcut bağlantıları yenileyebilir; SilNet devam eden oyun/görüşmeyi otomatik kapatmaz.
+- **Diğer oyun / uygulama:** Uygulamaları seç → Oyun / uygulama ekle. En fazla 24 yerel `.exe` dosyası seçilebilir. Başlatıcı ile gerçek oyun farklı dosyalarsa gerekli olanları ayrı ayrı seç. Yalnızca seçilen süreçler yönlendirilir; başlattıkları çocuk süreçler kuralı miras almaz. Remote Play bu listeye eklenemez ve doğrudan kalır.
+- **Şifreli DNS:** seçilen Discord/Roblox alan adları ve eklediğin özel alan adları yerel proxy içinde Google/Cloudflare DoH ile çözümlenir. Windows DNS/proxy ayarları korunur. TLS çözülmez ve sertifika doğrulaması kapatılmaz. ECH, alan adı içermeyen bağlantılar veya DNS'in hiç bağlantı denemesi üretememesi sınırlama oluşturabilir.
+- **TCP kapsamı:** giriş, güncelleme ve HTTPS hedeflenir. UDP, yerel ağ, seçilmemiş oyunlar ve Remote Play doğrudan gider. UDP/IP engelleri, oyun içi erişim veya Discord ses bağlantısı için çözüm garantisi yoktur. Seçili uygulama giriş/güncelleme testleri gerçek oyun oturumu testi değildir; sıfır ping etkisi garanti edilmez.
+- Bu mod WinDivert motorunu başlatmaz. Başka DPI araçlarını önce kendin kapat. Standart moddan dönüşte yeniden başlatma gerekebilir. SilNet başka programları, ortak servisleri veya sürücüleri silmez/durdurmaz.
+- Tarayıcıdaki Roblox sitesi ayrı bir uygulamadır. Tarayıcı otomatik seçilmez; gerçek tarayıcı `.exe` dosyasını eklemek o tarayıcının bütün TCP bağlantılarını yönlendirir. Seçimi değiştirmek için önce Durdur'a bas.
+- Küçük/tam kurulumun ikisinde de isteğe bağlı bileşenlerin ilk hazırlanması internet gerektirir. Windows Packet Filter ve VC++ paylaşılan sistem bileşenleridir; SilNet kaldırılırken özel uyumluluk dosyaları temizlenir, ortak bileşenler korunur.
 
-Otomatik testler geçici Windows CI makinesinde gerçek filtreyle uygulama ayrımını denetler. Bu, her ISS'de Discord erişimini veya gerçek bir PS5 oturumunda sıfır ping etkisini garanti etmez.
+Geçici Windows CI makinesinde gerçek filtreyle Discord, Roblox ve seçilmiş/normal oyun süreçlerinin ayrımı, uygulama içi DNS, kurulum ve kaldırma denetlenir. Her ISS'de, oyunda, anti-cheat sisteminde veya gerçek PS5 oturumunda uyumluluk garantisi verilmez.
 
 ## Sağlayıcılar ve bağlantı hafızası
 

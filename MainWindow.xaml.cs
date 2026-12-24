@@ -109,7 +109,9 @@ public partial class MainWindow : Window
     private void UpdateState()
     {
         bool active = engine.Running;
-        ModeStatus.Text = settings.CompatibilityMode ? "Discord uyumluluk modu" : "Standart bağlantı modu";
+        ModeStatus.Text = settings.CompatibilityMode ? settings.Compatibility.Label + " · uyumluluk" : "Standart bağlantı modu";
+        MoreAppsButton.Content = settings.CompatibilityMode ? "Oyun / uygulama seç  →" : "Tüm uygulamalar (14)  →";
+        TargetAppsButton.Content = settings.CompatibilityMode ? "Uyumluluk uygulamalarını seç  →" : "14 uygulamadan seç  →";
         CompatibilityStatus.Text = CompatibilityComponents.Ready ? (CompatibilityComponents.RestartPending ? "Bileşenler kuruldu · Windows yeniden başlatılmalı" : "Bileşenler hazır") : "İlk kullanımda doğrulanmış bileşenler otomatik indirilip kurulur.";
         CompatibilityCheck.IsEnabled = !busy && !active;
 
@@ -131,11 +133,11 @@ public partial class MainWindow : Window
         if (settings.CompatibilityMode)
         {
             ProviderPicker.IsEnabled = AutomaticCheck.IsEnabled = ProfilePicker.IsEnabled = false;
-            SecureDnsCheck.IsEnabled = QuicCheck.IsEnabled = DiscordChip.IsEnabled = RobloxChip.IsEnabled = WattpadChip.IsEnabled = false;
-            ConnectionHint.Text = "Yalnızca Discord TCP · ses/oyun UDP doğrudan";
+            SecureDnsCheck.IsEnabled = QuicCheck.IsEnabled = WattpadChip.IsEnabled = HostsEditor.IsEnabled = SaveHostsButton.IsEnabled = DefaultHostsButton.IsEnabled = false;
+            ConnectionHint.Text = settings.Compatibility.Label + " · UDP doğrudan";
             MotorStatus.Text = active ? "ByeDPI + uygulama yönlendirme" : "Kapalı";
-            DnsStatus.Text = active ? "Discord'a özel şifreli çözümleme" : "Sistem DNS ayarın korunur";
-            if (!busy) { HeroTitle.Text = active ? "Discord ayrı yolda." : "Discord ve oyunlar birlikte."; HeroDescription.Text = "Remote Play ve diğer oyunlar normal bağlantıda.\nDiscord için Bağlan'a bas."; }
+            DnsStatus.Text = active ? "Seçili uygulamalara özel şifreli çözümleme" : "Sistem DNS ayarın korunur";
+            if (!busy) { HeroTitle.Text = active ? "Seçtiklerin ayrı yolda." : "Uygulamaların ve oyunların birlikte."; HeroDescription.Text = settings.Compatibility.Label + " için uygulama yönlendirmesi.\nRemote Play ve seçilmemiş oyunlar doğrudan."; }
         }
         BusyProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         NetworkLabel.Text = LocalNetwork.Label;
@@ -147,11 +149,20 @@ public partial class MainWindow : Window
     }
     private void RefreshMemory()
     {
-        if (settings.CompatibilityMode) { MemoryLabel.Text = "Discord klasörleri yönlendirilir. Oyunlar, Remote Play ve sistem DNS ayarları bu listeye dahil değildir."; return; }
+        if (settings.CompatibilityMode) { MemoryLabel.Text = settings.Compatibility.Label + " seçili. Seçilmemiş oyunlar, Remote Play ve UDP doğrudan kalır."; return; }
         var key = LocalNetwork.Key(settings.ProviderId);
         MemoryLabel.Text = settings.Networks.TryGetValue(key, out var memory)
             ? $"Son doğrulama: {memory.CheckedAt.LocalDateTime:dd.MM HH:mm}\n{Profile.Find(memory.ProfileId).Name} · Yalnızca bu cihazda."
             : "Henüz bu ağda doğrulanmış bir ayar yok.\nSonuçlar yalnızca cihazında saklanır.";
+    }
+    internal void PreviewCompatibility(CompatibilityOptions? options)
+    {
+        if (!preview) throw new InvalidOperationException("Yalnızca arayüz testi için kullanılabilir.");
+        initialized = false;
+        settings.CompatibilityMode = options is not null;
+        if (options is not null) settings.Compatibility = options.Validate();
+        CompatibilityCheck.IsChecked = settings.CompatibilityMode; SetServiceChips(); initialized = true;
+        UpdateState(); RefreshMemory();
     }
     private async Task RunUi(Func<CancellationToken, Task> action, bool cancellable = false)
     {
@@ -175,7 +186,7 @@ public partial class MainWindow : Window
         {
             if (!CompatibilityComponents.Ready && new CompatibilitySetupWindow(engine) { Owner = this }.ShowDialog() != true) { connectionWanted = false; return; }
             if (CompatibilityComponents.RestartPending) { connectionWanted = false; Say("Bileşenler kuruldu. Windows'u yeniden başlattıktan sonra Bağlan'a bas.", true); return; }
-            await engine.StartCompatibilityAsync(); token.ThrowIfCancellationRequested(); await ProbeAndRemember(token); return;
+            await engine.StartCompatibilityAsync(settings.Compatibility); token.ThrowIfCancellationRequested(); await ProbeAndRemember(token); return;
         }
         await EngineIntegrity.VerifyAsync(); token.ThrowIfCancellationRequested();
         if (settings.Automatic) await FindWorkingProfile(token);
@@ -187,7 +198,7 @@ public partial class MainWindow : Window
             await ProbeAndRemember(token);
         }
     }, true);
-    private string[] TestHosts() => settings.CompatibilityMode ? ["discord.com"] : TargetService.TestTargets(settings.Hosts).Select(x => x.Host).ToArray();
+    private string[] TestHosts() => settings.CompatibilityMode ? settings.Compatibility.TestHosts : TargetService.TestTargets(settings.Hosts).Select(x => x.Host).ToArray();
     private async Task<ProbeResult[]> ProbeAll(CancellationToken token)
         => await ProbeHosts(TestHosts(), token);
     private async Task<ProbeResult[]> ProbeHosts(string[] hosts, CancellationToken token)
@@ -274,11 +285,23 @@ public partial class MainWindow : Window
     private void TrySave() { try { settings.Save(); } catch (Exception ex) { Say("Ayar kaydedilemedi: " + ex.Message, true); } }
     private void SetServiceChips()
     {
-        DiscordChip.IsChecked = settings.Hosts.Contains("discord.com"); RobloxChip.IsChecked = settings.Hosts.Contains("roblox.com"); WattpadChip.IsChecked = settings.Hosts.Contains("wattpad.com");
+        DiscordChip.IsChecked = settings.CompatibilityMode ? settings.Compatibility.Discord : settings.Hosts.Contains("discord.com"); RobloxChip.IsChecked = settings.CompatibilityMode ? settings.Compatibility.Roblox : settings.Hosts.Contains("roblox.com"); WattpadChip.IsChecked = settings.Hosts.Contains("wattpad.com");
     }
     private void Service_Changed(object sender, RoutedEventArgs e)
     {
         if (!initialized || busy || sender is not CheckBox chip) return;
+        if (engine.Running) return;
+        if (settings.CompatibilityMode)
+        {
+            try
+            {
+                var options = settings.Compatibility;
+                options = (string)chip.Tag switch { "discord" => options with { Discord = chip.IsChecked == true }, "roblox" => options with { Roblox = chip.IsChecked == true }, _ => options };
+                settings.Compatibility = options.Validate(); TrySave(); UpdateState(); RefreshMemory();
+            }
+            catch (Exception ex) { initialized = false; SetServiceChips(); initialized = true; Say(ex.Message, true); }
+            return;
+        }
         string key = (string)chip.Tag; var hosts = settings.Hosts.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var host in ServiceHosts[key]) { if (chip.IsChecked == true) hosts.Add(host); else hosts.Remove(host); }
         if (hosts.Count == 0) { initialized = false; chip.IsChecked = true; initialized = true; Say("En az bir site seçili olmalı."); return; }
@@ -286,8 +309,15 @@ public partial class MainWindow : Window
     }
     private void MoreApps_Click(object sender, RoutedEventArgs e)
     {
-        if (settings.CompatibilityMode) { Say("Uyumluluk modu yalnızca Discord içindir. Diğer uygulama seçimleri standart modda kullanılır."); return; }
         if (busy || engine.Running) { Say("Uygulama seçimini değiştirmek için önce bağlantıyı durdur."); return; }
+        if (settings.CompatibilityMode)
+        {
+            var selection = new CompatibilityAppsWindow(settings.Compatibility) { Owner = this };
+            if (selection.ShowDialog() != true) return;
+            settings.Compatibility = selection.Options; TrySave(); initialized = false; SetServiceChips(); initialized = true;
+            directAccess = transportOnly = false; UpdateState(); RefreshMemory();
+            Say(settings.Compatibility.Label + " seçildi. Değişiklikler sonraki bağlantıda uygulanır."); return;
+        }
         var apps = new AppsWindow(settings.Hosts) { Owner = this };
         if (apps.ShowDialog() != true) return;
         settings.Hosts = apps.Hosts; TrySave(); initialized = false; SetServiceChips(); initialized = true;
@@ -305,6 +335,7 @@ public partial class MainWindow : Window
         if (!initialized) return;
         if (busy || engine.Running) { initialized = false; CompatibilityCheck.IsChecked = settings.CompatibilityMode; initialized = true; Say("Modu değiştirmek için önce bağlantıyı durdur."); return; }
         settings.CompatibilityMode = CompatibilityCheck.IsChecked == true;
+        initialized = false; SetServiceChips(); initialized = true;
         connectionWanted = networkPending = directAccess = transportOnly = false;
         TrySave(); UpdateState(); RefreshMemory();
     }
@@ -346,7 +377,7 @@ public partial class MainWindow : Window
                 if (settings.CompatibilityMode)
                 {
                     if (!CompatibilityComponents.Ready || CompatibilityComponents.RestartPending) { Say("Uyumluluk bileşenlerini hazırla ve gerekiyorsa Windows'u yeniden başlat."); return; }
-                    await engine.StartCompatibilityAsync(); await ProbeAndRemember(token);
+                    await engine.StartCompatibilityAsync(settings.Compatibility); await ProbeAndRemember(token);
                 }
                 else if (settings.Automatic) await FindWorkingProfile(token);
                 else

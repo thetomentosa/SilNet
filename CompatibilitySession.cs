@@ -15,20 +15,20 @@ internal sealed class CompatibilitySession : IDisposable
     public long Connections => proxy?.Connections ?? 0;
     internal string ProbeStatus => $"SOCKS attempts={proxy?.Attempts}, relays={Connections}, last={proxy?.LastFailure}";
     internal static string[] DiscordFolders(string local) => new[] { "Discord", "DiscordPTB", "DiscordCanary" }.Select(n => Path.Combine(local, n)).ToArray();
-    internal static string Configuration(string local, ProxyConnectionInfo info, bool diagnostic = false) => JsonSerializer.Serialize(new
+    internal static string Configuration(string local, ProxyConnectionInfo info, bool diagnostic = false, CompatibilityOptions? options = null, string? registeredRoblox = null) => JsonSerializer.Serialize(new
     {
         logLevel = diagnostic ? "Debug" : "Error", bypassLan = true,
-        proxies = new[] { new { id = "silnet-discord", appNames = DiscordFolders(local).Select(p => p + @"\**").ToArray(), includeChildren = false, socks5ProxyEndpoint = "127.0.0.1:" + info.Port,
+        proxies = new[] { new { id = "silnet-selected", appNames = (options ?? new()).Validate().Patterns(local, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), registeredRoblox), includeChildren = false, socks5ProxyEndpoint = "127.0.0.1:" + info.Port,
             username = info.Username, password = info.Password, socks5Transport = "TCP", supportedProtocols = new[] { "TCP" }, supportedAddressFamilies = new[] { "IPv4", "IPv6" } } },
-        excludes = new[] { "RemotePlay.exe", "chiaki.exe", "chiaki-ng.exe", "steam.exe", "EpicGamesLauncher.exe", Environment.ProcessPath!, Path.Combine(CompatibilityComponents.Root, "byedpi", "ciadpi.exe") },
+        excludes = new[] { "RemotePlay.exe", "chiaki.exe", "chiaki-ng.exe", Environment.ProcessPath!, Path.Combine(CompatibilityComponents.Root, "byedpi", "ciadpi.exe") },
         dns = new { mode = "Direct" }
     }, new JsonSerializerOptions { WriteIndented = true });
-    internal async Task StartAsync(Action<string> log, bool ciIgnoreRestart = false)
+    internal async Task StartAsync(Action<string> log, bool ciIgnoreRestart = false, CompatibilityOptions? options = null)
     {
+        options = (options ?? new()).Validate();
         if (!CompatibilityComponents.Ready) throw new IOException("Uyumluluk bileşenlerini önce hazırla.");
         if (CompatibilityComponents.RestartPending && !ciIgnoreRestart) throw new IOException("Uyumluluk kurulumu tamamlandı. Windows'u yeniden başlattıktan sonra Bağlan'a bas.");
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!DiscordFolders(local).Any(Directory.Exists)) throw new IOException("Standart Discord, Discord PTB veya Canary kurulumu bulunamadı. Discord'u kurup açtıktan sonra tekrar dene.");
         var conflicts = Diagnostics.Conflicts().Concat(Process.GetProcessesByName("ProxiFyre").Select(_ => "ProxiFyre")).Distinct().ToArray();
         if (conflicts.Length > 0) throw new IOException("Uyumluluk modundan önce diğer bağlantı aracını kapat: " + string.Join(", ", conflicts));
         await CompatibilityComponents.VerifyPayloadAsync();
@@ -41,9 +41,9 @@ internal sealed class CompatibilitySession : IDisposable
             catch (Exception ex) when (ex is SocketException or TimeoutException) { await Task.Delay(100); }
         }
         if (!listening || bye.HasExited) throw new IOException("Yerel ByeDPI proxy başlatılamadı.");
-        proxy = new CompatibilityProxy(port);
+        proxy = new CompatibilityProxy(port, options.Hosts);
         string directory = Path.Combine(CompatibilityComponents.Root, "proxifyre");
-        await File.WriteAllTextAsync(Path.Combine(directory, "app-config.json"), Configuration(local, proxy.Info, ciIgnoreRestart));
+        await File.WriteAllTextAsync(Path.Combine(directory, "app-config.json"), Configuration(local, proxy.Info, ciIgnoreRestart, options, CompatibilityOptions.RegisteredRoblox()));
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var redirect = Start(Path.Combine(directory, "ProxiFyre.exe"), [], line =>
         {
@@ -54,7 +54,7 @@ internal sealed class CompatibilitySession : IDisposable
         var completed = await Task.WhenAny(ready.Task, exited, Task.Delay(TimeSpan.FromSeconds(20)));
         if (completed != ready.Task || redirect.HasExited) throw new IOException("ProxiFyre hazır duruma gelemedi. Windows Packet Filter kurulumu veya güvenli klasör izinleri kontrol edilmeli.");
         firewall = new CompatibilityFirewall(redirect.Id, Path.Combine(directory, "ProxiFyre.exe"));
-        log("Uyumluluk modu: yalnızca Discord klasörlerinin TCP bağlantıları yönlendiriliyor; UDP ve diğer uygulamalar doğrudan.");
+        log("Uyumluluk modu: " + options.Label + " TCP bağlantıları yönlendiriliyor; UDP ve seçilmemiş uygulamalar doğrudan.");
     }
     private Process Start(string path, string[] arguments, Action<string> log)
     {

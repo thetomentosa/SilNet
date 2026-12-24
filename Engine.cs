@@ -9,7 +9,7 @@ using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 namespace SilNet;
-public sealed record WireMessage(string Kind, string Text = "", string[]? Hosts = null, string Id = "", bool SecureDns = true, bool IncludeQuic = false, string Network = "", string DnsSession = "", ProxyConnectionInfo? Proxy = null);
+public sealed record WireMessage(string Kind, string Text = "", string[]? Hosts = null, string Id = "", bool SecureDns = true, bool IncludeQuic = false, string Network = "", string DnsSession = "", ProxyConnectionInfo? Proxy = null, CompatibilityOptions? Compatibility = null);
 public sealed class EngineCommandException(string message) : IOException(message);
 
 public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
@@ -124,7 +124,7 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     public async Task StartAsync(string profile, string[] hosts, bool secureDns = true, bool includeQuic = false) => await CommandAsync(new("start", profile, hosts, SecureDns: secureDns, IncludeQuic: includeQuic, Network: LocalNetwork.Capture().Fingerprint));
     public async Task PauseAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("pause")); }
     public async Task InstallCompatibilityAsync(string downloadId) => await CommandAsync(new("compat-install", downloadId), TimeSpan.FromMinutes(12));
-    public async Task StartCompatibilityAsync() => await CommandAsync(new("compat-start"));
+    public async Task StartCompatibilityAsync(CompatibilityOptions? options = null) => await CommandAsync(new("compat-start", Compatibility: options ?? new()));
     public async Task RemoveCompatibilityAsync() => await CommandAsync(new("compat-remove"));
     public async Task StopAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("stop")); }
     public async ValueTask DisposeAsync()
@@ -199,7 +199,7 @@ public static class EngineWorker
                     if (command.Kind == "compat-start")
                     {
                         Stop(); compatibility = new CompatibilitySession();
-                        await compatibility.StartAsync(text => { AppLog.Write("Compatibility", text); _ = Send(new("log", text)); });
+                        await compatibility.StartAsync(text => { AppLog.Write("Compatibility", text); _ = Send(new("log", text)); }, options: command.Compatibility ?? new());
                         await Send(new("started", "compatibility", Id: id, Proxy: compatibility.Info));
                         var active = compatibility;
                         _ = Task.Run(async () =>

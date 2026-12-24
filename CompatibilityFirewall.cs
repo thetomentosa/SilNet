@@ -55,7 +55,7 @@ internal sealed class CompatibilityFirewall : IDisposable
         try
         {
             rule.Name = RuleName;
-            rule.Description = "SilNet Discord oturumunun uygulama ve TCP portlarıyla sınırlı yerel yönlendirme izni.";
+            rule.Description = "SilNet uyumluluk oturumunun uygulama ve TCP portlarıyla sınırlı yerel yönlendirme izni.";
             rule.ApplicationName = executable;
             rule.Protocol = 6; rule.LocalPorts = string.Join(",", ports);
             rule.Direction = 1; rule.Action = 1; rule.Enabled = true; rule.Profiles = int.MaxValue;

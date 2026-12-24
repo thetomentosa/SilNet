@@ -49,6 +49,20 @@ internal static class UiSmokeTests
                 }
             }
         }
+        window.PreviewCompatibility(new());
+        foreach (double width in new[] { 640d, 720d, 1180d })
+        {
+            window.Width = width; window.ShowPage("home");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+            Check(((CheckBox)window.FindName("RobloxChip")).IsChecked == true && Element("RobloxChip").IsEnabled, $"{width}px: Roblox is selected and editable in compatibility mode");
+            Check(((TextBlock)window.FindName("ModeStatus")).Text.Contains("Roblox"), $"{width}px: compatibility mode names Roblox");
+            Check(!Bounds("HeroCard").IntersectsWith(Bounds("OptionsPanel")), $"{width}px: compatibility home panels do not overlap");
+        }
+        var selection = new CompatibilityAppsWindow(new()) { Left = -10000, Top = -10000, ShowInTaskbar = false };
+        selection.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); selection.UpdateLayout();
+        Check(((CheckBox)selection.FindName("RobloxChoice")).IsChecked == true && ((CheckBox)selection.FindName("DiscordChoice")).IsChecked == true, "Compatibility picker preserves default Discord and Roblox choices");
+        Check(((FrameworkElement)selection.Content).ActualWidth > 400, "Compatibility picker has usable content width");
+        selection.Close();
         await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
     }
 }

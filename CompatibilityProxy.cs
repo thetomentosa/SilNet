@@ -13,11 +13,13 @@ public sealed record ProxyConnectionInfo(int Port, string Username, string Passw
 {
     public IWebProxy CreateProxy() => new WebProxy($"socks5://127.0.0.1:{Port}") { Credentials = new NetworkCredential(Username, Password) };
 }
-internal sealed class DiscordResolver : IDisposable
+internal sealed class CompatibilityResolver : IDisposable
 {
     private readonly HttpClient google = Client("8.8.8.8"), cloudflare = Client("1.1.1.1");
     private readonly ConcurrentDictionary<string, (IPAddress Ip, DateTimeOffset Until)> cache = new();
-    internal static bool IsDiscord(string host) => TargetService.All.First(x => x.Id == "discord").Hosts.Any(root => DnsBypass.Matches(host, [root]));
+    private readonly string[] hosts;
+    internal CompatibilityResolver(string[] hosts) => this.hosts = hosts.Select(Domains.Normalize).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    internal bool Matches(string host) => DnsBypass.Matches(host, hosts);
     private static HttpClient Client(string ip) => new(new SocketsHttpHandler
     {
         UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(4),
@@ -31,7 +33,7 @@ internal sealed class DiscordResolver : IDisposable
     internal async Task<IPAddress> ResolveAsync(string host, CancellationToken token)
     {
         host = Domains.Normalize(host);
-        if (!IsDiscord(host)) throw new IOException("Uyumluluk çözümleyicisi yalnızca Discord alan adlarını işler.");
+        if (!Matches(host)) throw new IOException("Uyumluluk çözümleyicisi yalnızca seçili alan adlarını işler.");
         if (cache.TryGetValue(host, out var saved) && saved.Until > DateTimeOffset.UtcNow) return saved.Ip;
         foreach (var endpoint in new[] { (google, "https://dns.google/resolve"), (cloudflare, "https://cloudflare-dns.com/dns-query") })
         {
@@ -57,7 +59,7 @@ internal sealed class DiscordResolver : IDisposable
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or OperationCanceledException or KeyNotFoundException) { }
         }
-        throw new IOException("Discord alan adı şifreli DNS üzerinden çözümlenemedi.");
+        throw new IOException("Seçili alan adı şifreli DNS üzerinden çözümlenemedi.");
     }
     private static bool PublicAddress(IPAddress ip)
     {
@@ -74,16 +76,16 @@ internal sealed class CompatibilityProxy : IDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly ConcurrentDictionary<TcpClient, byte> clients = new();
     private readonly SemaphoreSlim limit = new(128);
-    private readonly DiscordResolver resolver = new();
+    private readonly CompatibilityResolver resolver;
     private readonly int upstreamPort;
     private long accepted;
     internal long Attempts;
     internal string LastFailure = "none";
     public long Connections => Interlocked.Read(ref accepted);
     public ProxyConnectionInfo Info { get; }
-    public CompatibilityProxy(int upstreamPort)
+    public CompatibilityProxy(int upstreamPort, string[]? hosts = null)
     {
-        this.upstreamPort = upstreamPort; listener.Start();
+        this.upstreamPort = upstreamPort; resolver = new CompatibilityResolver(hosts ?? new CompatibilityOptions().Hosts); listener.Start();
         Info = new(((IPEndPoint)listener.LocalEndpoint).Port, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
         _ = AcceptAsync();
     }
@@ -139,7 +141,7 @@ internal sealed class CompatibilityProxy : IDisposable
                 if (!domain && port == 443)
                 {
                     var hello = await ReadHelloAsync(input, token); prefix = hello.Bytes;
-                    if (hello.Host is { } sni && DiscordResolver.IsDiscord(sni)) address = await resolver.ResolveAsync(sni, token);
+                    if (hello.Host is { } sni && resolver.Matches(sni)) address = await resolver.ResolveAsync(sni, token);
                 }
                 using var upstream = await OpenUpstreamAsync(upstreamPort, address!, port, token);
                 var output = upstream.GetStream(); if (prefix.Length > 0) await output.WriteAsync(prefix, token);

@@ -16,12 +16,12 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, error) => { AppLog.Write("Task", error.Exception.ToString()); error.SetObserved(); };
         try
         {
-            if (e.Args.Length == 2 && e.Args[0] is "--compatibility-ci-test" or "--compat-route-probe" or "--compat-sni-probe")
+            if (e.Args.Length == 2 && e.Args[0] is "--compatibility-ci-test" or "--compat-route-probe" or "--compat-sni-probe" or "--compat-roblox-sni-probe")
             {
                 try
                 {
                     if (e.Args[0] == "--compatibility-ci-test") await CompatibilityIntegrationTests.RunAsync(e.Args[1]);
-                    else await CompatibilityIntegrationTests.RouteProbeAsync(e.Args[1], e.Args[0] == "--compat-sni-probe");
+                    else await CompatibilityIntegrationTests.RouteProbeAsync(e.Args[1], e.Args[0] == "--compat-sni-probe", e.Args[0] == "--compat-roblox-sni-probe");
                     Shutdown(0);
                 }
                 catch { Shutdown(1); }
@@ -106,6 +106,7 @@ public partial class App : Application
             var window = new MainWindow(preview); MainWindow = window;
             if (preview)
             {
+                if (e.Args.Contains("compat")) window.PreviewCompatibility(new());
                 if (e.Args.Length >= 3) window.ShowPage(e.Args[2]);
                 if (e.Args.Length >= 4 && e.Args[3] == "compact") { window.Width = 720; window.Height = 660; }
                 window.Left = -10000; window.Top = -10000; window.ShowInTaskbar = false; window.Show();

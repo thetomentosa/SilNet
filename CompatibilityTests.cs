@@ -26,14 +26,28 @@ internal static class CompatibilityTests
     {
         void Check(bool ok, string label) { if (!ok) throw new Exception("FAIL: " + label); checks.Add("PASS: " + label); }
         const string local = @"C:\Users\Test User\AppData\Local";
-        using var config = JsonDocument.Parse(CompatibilitySession.Configuration(local, new(12345, "user", "secret")));
+        using var config = JsonDocument.Parse(CompatibilitySession.Configuration(local, new(12345, "user", "secret"), options: new() { Roblox = false }));
         var root = config.RootElement; var rules = root.GetProperty("proxies").EnumerateArray().ToArray(); var rule = rules.Single();
         var names = rule.GetProperty("appNames").EnumerateArray().Select(x => x.GetString()!).ToArray();
         Check(names.Length == 3 && names.All(x => x.StartsWith(local + "\\Discord", StringComparison.Ordinal) && x.EndsWith(@"\**")) && !names.Any(string.IsNullOrWhiteSpace), "Uyumluluk kuralları yalnız kullanıcının Discord/PTB/Canary klasörlerini kapsar; genel uygulama kuralı yok");
         Check(!names.Contains("Update.exe") && !rule.GetProperty("includeChildren").GetBoolean(), "Diğer uygulamaların Update.exe dosyaları ve Discord'dan başlatılan oyunlar kapsama girmez");
         Check(rule.GetProperty("supportedProtocols").GetArrayLength() == 1 && rule.GetProperty("supportedProtocols")[0].GetString() == "TCP" && root.GetProperty("dns").GetProperty("mode").GetString() == "Direct" && root.GetProperty("bypassLan").GetBoolean(), "UDP, yerel ağ ve sistem DNS yönlendirmesi doğrudan kalır");
         Check(root.GetProperty("excludes").EnumerateArray().Any(x => x.GetString() == "RemotePlay.exe"), "Remote Play ayrıca açıkça dışlanır");
-        Check(DiscordResolver.IsDiscord("updates.discord.com") && !DiscordResolver.IsDiscord("discord.com.evil.example") && !DiscordResolver.IsDiscord("playstation.com"), "Şifreli çözümleme yalnız gerçek Discord alan adlarına uygulanır");
+        using var resolver = new CompatibilityResolver(new CompatibilityOptions().Hosts);
+        Check(resolver.Matches("updates.discord.com") && resolver.Matches("clientsettingscdn.roblox.com") && resolver.Matches("setup.rbxcdn.com") && !resolver.Matches("roblox.com.evil.example") && !resolver.Matches("discord.com.evil.example") && !resolver.Matches("playstation.com"), "Şifreli çözümleme yalnız seçili Discord/Roblox alan adlarına uygulanır");
+        using var discordOnly = new CompatibilityResolver(new CompatibilityOptions { Roblox = false }.Hosts);
+        Check(!discordOnly.Matches("roblox.com"), "Seçilmeyen Roblox şifreli DNS kapsamına alınmaz");
+        var custom = new CompatibilityOptions { Executables = [@"D:\My Games\SelectedGame.exe"], Domains = ["login.example.org"] }.Validate();
+        var patterns = custom.Patterns(local, @"C:\Program Files", @"C:\Program Files (x86)");
+        Check(patterns.Any(p => p == local + @"\Roblox\Versions\**\RobloxPlayerBeta.exe") && patterns.Any(p => p.Contains(@"WindowsApps\ROBLOXCORPORATION.ROBLOX_*")) && patterns.Contains(@"**\D:\My Games\SelectedGame.exe"), "Roblox sürüm/Store kuralları ve özel oyunun tam dosya yolu oluşturulur");
+        Check(!patterns.Contains("Update.exe") && !patterns.Contains("") && !patterns.Any(p => p.EndsWith(@"\chrome.exe")), "Genel tarayıcı, güncelleyici veya tüm oyunları kapsayan kural eklenmez");
+        Check(JsonSerializer.Deserialize<Settings>("{\"CompatibilityMode\":true}")!.Compatibility.Roblox, "0.7.0 ayarları yeni seçenek olmadan yüklenirken Roblox varsayılan olarak etkinleşir");
+        foreach (string invalid in new[] { @"C:\Games\*.exe", @"\\server\game.exe", @"C:\Games\RemotePlay.exe", @"C:\Games\game.exe:stream.exe" })
+        {
+            bool blocked = false; try { CompatibilityOptions.Executable(invalid); } catch (IOException) { blocked = true; }
+            Check(blocked, "Geçersiz/korunan uygulama yolu reddedilir: " + invalid);
+        }
+        Check(custom.TestHosts.Contains("discord.com") && custom.TestHosts.Contains("roblox.com") && custom.TestHosts.Contains("login.example.org"), "Bağlantı testi bütün seçili uyumluluk hedeflerini kapsar");
         Check(CompatibilityComponents.Packages.Length == 4 && CompatibilityComponents.Packages.All(p => CompatibilityComponents.TrustedDownload(new(p.Url)) && p.Sha256.Length == 64 && p.Size > 0), "Dört gerekli bileşenin resmi URL, sabit sürüm ve SHA-256 bilgisi mevcut");
         bool rejected = false; try { await CompatibilityComponents.InstallAsync("../outside", _ => { }); } catch (IOException) { rejected = true; }
         Check(rejected, "Geçersiz kurulum kimliği herhangi bir dosya değişmeden reddedilir");

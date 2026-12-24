@@ -126,6 +126,7 @@ public partial class MainWindow : Window
     private void UpdateState()
     {
         bool active = engine.Running;
+        HomeScopeHint.Text = settings.UseWarp ? "WARP anonimlik veya ülke seçimi sağlamaz. HTTPS süresi oyun pingi değildir." : AppMode ? "Seçili uygulamaların TCP bağlantıları yönlendirilir. UDP ve diğer uygulamalar doğrudan kalır." : "IP adresini gizlemez. HTTPS testi ses gecikmesini ölçmez. QUIC isteğe bağlıdır.";
         ConnectionModePicker.IsEnabled = !busy && !active && !preparingCompatibility;
         WarpSettingsCard.Visibility = settings.UseWarp ? Visibility.Visible : Visibility.Collapsed;
         CompatibilityCard.Visibility = AppMode ? Visibility.Visible : Visibility.Collapsed;
@@ -167,7 +168,7 @@ public partial class MainWindow : Window
             ModeStatus.Text = "WARP · tüm internet";
             StateLabel.Text = busy ? "WARP BAĞLANIYOR" : active ? verified ? "WARP DOĞRULANDI" : disconnected ? "WARP BAĞLANTISI KAPALI" : "BAĞLANTI DOĞRULANIYOR" : "BAĞLANTI KAPALI";
             HeroTitle.Text = busy ? "Bağlantın hazırlanıyor…" : active ? verified ? "İnternetin WARP üzerinden." : disconnected ? "Bağlantı kesildi." : "Bağlantı yenileniyor…" : "İnternet, tek bir bağlantıyla.";
-            HeroDescription.Text = "TCP ve UDP trafiğin Cloudflare ağı üzerinden geçer.\nYerel ağ için WARP'ın varsayılan istisnaları korunur.";
+            HeroDescription.Text = "İnternet trafiğin Cloudflare ağı üzerinden geçer.\nUygulamaların için tek tek ayar yapman gerekmez.";
             ConnectionHint.Text = active ? (engine.Warp?.Protocol ?? "WARP") + (string.IsNullOrEmpty(engine.Warp?.Location) ? "" : " · " + engine.Warp.Location) : "Sağlayıcı veya uygulama seçmen gerekmez.";
             MotorStatus.Text = active ? "Resmî Cloudflare WARP" : "Kapalı"; DnsStatus.Text = "WARP tüneli içinde DNS";
             if (active && !verified) { StateChip.Background = new SolidColorBrush(Color.FromRgb(255, 246, 220)); StateDot.Fill = new SolidColorBrush(Color.FromRgb(190, 140, 45)); }

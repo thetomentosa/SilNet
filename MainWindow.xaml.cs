@@ -223,6 +223,10 @@ public partial class MainWindow : Window
     }
     private async Task ProbeAndRemember(CancellationToken token)
     {
+        if (settings.CompatibilityMode && TestHosts().Length == 0)
+        {
+            Say("Seçili özel uygulama yönlendiriliyor. HTTPS kontrolü için uygulama seçiminde bir alan adı ekleyebilirsin."); return;
+        }
         string network = LocalNetwork.Key(settings.ProviderId); var results = await ProbeAll(token);
         if (engine.Running && !settings.CompatibilityMode) Remember(results, network);
         if (!engine.Running) { directAccess = results.All(x => x.Success); transportOnly = !directAccess && results.All(x => x.TransportReachable); }
@@ -312,11 +316,17 @@ public partial class MainWindow : Window
         if (busy || engine.Running) { Say("Uygulama seçimini değiştirmek için önce bağlantıyı durdur."); return; }
         if (settings.CompatibilityMode)
         {
-            var selection = new CompatibilityAppsWindow(settings.Compatibility) { Owner = this };
-            if (selection.ShowDialog() != true) return;
-            settings.Compatibility = selection.Options; TrySave(); initialized = false; SetServiceChips(); initialized = true;
-            directAccess = transportOnly = false; UpdateState(); RefreshMemory();
-            Say(settings.Compatibility.Label + " seçildi. Değişiklikler sonraki bağlantıda uygulanır."); return;
+            preparingCompatibility = true; UpdateState();
+            try
+            {
+                var selection = new CompatibilityAppsWindow(settings.Compatibility) { Owner = this };
+                if (selection.ShowDialog() != true) return;
+                settings.Compatibility = selection.Options; TrySave(); initialized = false; SetServiceChips(); initialized = true;
+                directAccess = transportOnly = false; RefreshMemory();
+                Say(settings.Compatibility.Label + " seçildi. Değişiklikler sonraki bağlantıda uygulanır.");
+            }
+            finally { preparingCompatibility = false; UpdateState(); QueueNetworkValidation(); }
+            return;
         }
         var apps = new AppsWindow(settings.Hosts) { Owner = this };
         if (apps.ShowDialog() != true) return;
@@ -363,7 +373,7 @@ public partial class MainWindow : Window
     }
     private void QueueNetworkValidation()
     {
-        if (!networkPending || !networkSettled || !connectionWanted || busy || updating || closing) return;
+        if (!networkPending || !networkSettled || !connectionWanted || busy || updating || preparingCompatibility || closing) return;
         Dispatcher.BeginInvoke(async () =>
         {
             if (!networkPending || !networkSettled || busy || updating || closing || !connectionWanted) return;

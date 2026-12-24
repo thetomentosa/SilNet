@@ -60,9 +60,9 @@ public partial class App : Application
                 parentMutex.ReleaseMutex(); Shutdown(); return;
             }
             if (e.Args.Length == 1 && e.Args[0] == "--test-child") { await Task.Delay(60000); Shutdown(); return; }
-            if (e.Args.Length >= 2 && e.Args[0] == "--preview-apps")
+            if (e.Args.Length >= 2 && e.Args[0] is "--preview-apps" or "--preview-compat-apps")
             {
-                var apps = new AppsWindow(Domains.Defaults); if (e.Args.Length >= 3 && e.Args[2] == "compact") { apps.Width = 540; apps.Height = 640; } apps.Left = -10000; apps.Top = -10000; apps.Show();
+                Window apps = e.Args[0] == "--preview-compat-apps" ? new CompatibilityAppsWindow(new()) : new AppsWindow(Domains.Defaults); if (e.Args.Length >= 3 && e.Args[2] == "compact") { apps.Width = 540; apps.Height = 640; } apps.Left = -10000; apps.Top = -10000; apps.Show();
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle); apps.UpdateLayout();
                 var content = (FrameworkElement)apps.Content; var image = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(content);
                 var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image)); using (var file = File.Create(e.Args[1])) png.Save(file);

@@ -376,7 +376,7 @@ public partial class MainWindow : Window
         if (!networkPending || !networkSettled || !connectionWanted || busy || updating || preparingCompatibility || closing) return;
         Dispatcher.BeginInvoke(async () =>
         {
-            if (!networkPending || !networkSettled || busy || updating || closing || !connectionWanted) return;
+            if (!networkPending || !networkSettled || busy || updating || preparingCompatibility || closing || !connectionWanted) return;
             networkPending = false;
             await RunUi(async token =>
             {

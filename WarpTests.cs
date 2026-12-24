@@ -70,6 +70,10 @@ internal static class WarpTests
         Check(blocked && !cancelled.Connected && cancelled.Mode == "doh", "İptal, başlatılmakta olan tüneli kapatıp önceki tercihlere döner");
         var edited = new FakeCli(); controller = Controller(edited); await controller.ConnectAsync(true, default); edited.Mode = "proxy"; await controller.StopAsync();
         Check(edited.Mode == "proxy", "Resmî uygulamada sonradan değiştirilen modun üzerine yazılmaz");
+        var crashed = new FakeCli { Mode = "warp", Protocol = "masque", Options = "h2-only", Connected = true };
+        controller = Controller(crashed);
+        await controller.RecoverAsync(new(new("doh", "wireguard", true, "h3-only", true), "warp", "masque", "h2-only", true, true, true));
+        Check(!crashed.Connected && crashed.Mode == "doh" && crashed.Protocol == "wireguard" && crashed.Options == "h3-only", "Yarım kalan oturum kaydı bağlantıyı kapatıp önceki tercihleri kurtarır");
         using var status = JsonDocument.Parse("{\"status\":\"Disconnected\"}");
         Check(WarpController.Status(status.RootElement) == "Disconnected", "Disconnected durumu Connected olarak yorumlanmaz");
         blocked = false; try { Authenticode.AssertCloudflare(Environment.ProcessPath!); } catch (IOException) { blocked = true; }

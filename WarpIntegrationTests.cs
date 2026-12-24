@@ -39,6 +39,21 @@ internal static class WarpIntegrationTests
             var after = WarpPreferences.Parse(await cli.RunAsync(["settings", "list"], default));
             Check(before.Mode == after.Mode && before.Protocol == after.Protocol, "Gerçek istemcinin önceki mod ve protokol tercihleri korunur");
             Check(!File.Exists(Path.Combine(CompatibilityComponents.Root, "warp-session.json")), "Temiz durdurma kurtarma kaydını kaldırır");
+            string ready = Path.Combine(Path.GetDirectoryName(destination)!, "warp-owner-ready.txt");
+            var childInfo = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+            childInfo.ArgumentList.Add("--warp-ci-owner"); childInfo.ArgumentList.Add(ready);
+            using (var owner = Process.Start(childInfo)!)
+            {
+                try
+                {
+                    for (int attempt = 0; attempt < 180 && !File.Exists(ready) && !owner.HasExited; attempt++) await Task.Delay(500);
+                    Check(File.Exists(ready), "Gerçek alt süreç WARP oturumunu ve kurtarma kaydını oluşturur");
+                    owner.Kill(true); await owner.WaitForExitAsync();
+                    await WarpSession.RecoverForCleanupAsync();
+                    Check(WarpController.Status(await cli.RunAsync(["status"], default)) == "Disconnected" && !File.Exists(Path.Combine(CompatibilityComponents.Root, "warp-session.json")), "Ani süreç kapanışından sonra gerçek tünel ve önceki tercihler kurtarılır");
+                }
+                finally { try { if (!owner.HasExited) { owner.Kill(true); await owner.WaitForExitAsync(); } } catch { } }
+            }
             await using var engine = new EngineClient(false);
             using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             engine.Log += text => { if (text.Contains("bağlantısı deneniyor", StringComparison.Ordinal)) cancel.Cancel(); };
@@ -50,7 +65,7 @@ internal static class WarpIntegrationTests
         catch (Exception ex) { checks.Add(ex.ToString()); throw; }
         finally
         {
-            if (installed)
+            if (installed || WarpComponents.Installed)
             {
                 try { await cli.RunAsync(["disconnect"], default); await cli.RunAsync(["registration", "delete"], default); } catch { }
                 var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
@@ -61,5 +76,11 @@ internal static class WarpIntegrationTests
             }
             await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
         }
+    }
+    internal static async Task HoldSessionAsync(string ready)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || !Environment.UserName.Equals("runneradmin", StringComparison.OrdinalIgnoreCase)) throw new IOException("Yalnız geçici CI makinesinde çalışır.");
+        using var session = new WarpSession(_ => { }); await session.ConnectAsync(true);
+        await File.WriteAllTextAsync(ready, "ready"); await Task.Delay(TimeSpan.FromMinutes(2));
     }
 }

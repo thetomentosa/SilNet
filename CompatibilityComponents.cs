@@ -154,6 +154,7 @@ public static class CompatibilityComponents
     }
     internal static void RemovePrivateFiles()
     {
+        Task.Run(WarpSession.RecoverForCleanupAsync).GetAwaiter().GetResult();
         CompatibilityFirewall.Remove();
         if (!Directory.Exists(Root)) return;
         string expected = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SilNet Compatibility")) + Path.DirectorySeparatorChar;

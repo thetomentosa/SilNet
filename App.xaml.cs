@@ -16,9 +16,9 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, error) => { AppLog.Write("Task", error.Exception.ToString()); error.SetObserved(); };
         try
         {
-            if (e.Args.Length == 2 && e.Args[0] == "--warp-ci-test")
+            if (e.Args.Length == 2 && e.Args[0] is "--warp-ci-test" or "--warp-ci-owner")
             {
-                try { await WarpIntegrationTests.RunAsync(e.Args[1]); Shutdown(0); }
+                try { if (e.Args[0] == "--warp-ci-test") await WarpIntegrationTests.RunAsync(e.Args[1]); else await WarpIntegrationTests.HoldSessionAsync(e.Args[1]); Shutdown(0); }
                 catch (Exception ex) { if (!File.Exists(e.Args[1])) File.WriteAllText(e.Args[1], ex.ToString()); Shutdown(1); }
                 return;
             }

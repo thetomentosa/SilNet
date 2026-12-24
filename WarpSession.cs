@@ -142,7 +142,21 @@ internal sealed class WarpSession : IDisposable
         CompatibilityComponents.SecureDirectory(Path.GetDirectoryName(root)!, shared: true); CompatibilityComponents.SecureDirectory(root);
         if (File.Exists(RecoveryFile) && File.GetAttributes(RecoveryFile).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Geçersiz WARP oturum dosyası.");
         using var process = Process.GetCurrentProcess();
-        File.WriteAllText(RecoveryFile, JsonSerializer.Serialize(new WarpRecovery(process.Id, process.StartTime.ToUniversalTime(), ownership)));
+        string temporary = RecoveryFile + ".tmp";
+        if (File.Exists(temporary) && File.GetAttributes(temporary).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Geçersiz WARP oturum geçici dosyası.");
+        File.WriteAllText(temporary, JsonSerializer.Serialize(new WarpRecovery(process.Id, process.StartTime.ToUniversalTime(), ownership)));
+        File.Move(temporary, RecoveryFile, true);
+    }
+    internal static async Task RecoverForCleanupAsync()
+    {
+        if (!File.Exists(RecoveryFile)) return;
+        WarpComponents.VerifyCli();
+        using var session = new WarpSession(_ => { });
+        if (!session.lease.WaitOne(0)) throw new IOException("WARP oturumu açık. Önce SilNet'i tamamen kapat."); session.leased = true;
+        CompatibilityComponents.AssertNoLinks(Path.GetDirectoryName(RecoveryFile)!);
+        if (File.GetAttributes(RecoveryFile).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Geçersiz WARP kurtarma dosyası.");
+        var recovery = JsonSerializer.Deserialize<WarpRecovery>(await File.ReadAllTextAsync(RecoveryFile)) ?? throw new IOException("WARP kurtarma kaydı okunamadı.");
+        await session.controller.RecoverAsync(recovery.Ownership);
     }
     internal async Task<WarpConnectionInfo> ConnectAsync(bool consent)
     {

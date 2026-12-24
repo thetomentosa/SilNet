@@ -14,9 +14,13 @@ try {
     & $target tunnel protocol set --help
     & $target tunnel masque-options set --help
     & $target --accept-tos --no-ansi --json status
+    & $target --accept-tos --no-ansi --json registration new | Out-Null
+    Write-Output "Registration command exit: $LASTEXITCODE"
+    & $target --accept-tos --no-ansi --json status
     & $target --accept-tos --no-ansi --json settings list
     & $target --accept-tos --no-ansi --json registration organization
 } finally {
+    & $target --accept-tos registration delete | Out-Null
     $remove = Start-Process msiexec.exe -ArgumentList @('/x',('"'+$msi+'"'),'/qn','/norestart') -WindowStyle Hidden -Wait -PassThru
     if ($remove.ExitCode -notin @(0,3010)) { throw "WARP cleanup exit $($remove.ExitCode)" }
 }

@@ -17,7 +17,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? cancellation;
     private ReleaseInfo? release;
     private bool busy, closing, allowClose, initialized, directAccess, checkingUpdate;
-    private bool exitRequested, trayTipShown;
+    private bool trayTipShown;
     private bool updating;
     private bool transportOnly, connectionWanted, networkPending, networkSettled = true;
     private long networkGeneration;
@@ -115,7 +115,7 @@ public partial class MainWindow : Window
         HeroDescription.Text = active ? "Bağlantı yöntemin çalışıyor.\nSite erişimini ayrıca kontrol edebilirsin." : directAccess ? "Test edilen siteler motorsuz açılıyor.\nBağlantına müdahale etmeye gerek yok." : "Bağlan’a bas. Önce DNS, gerekirse DPI\nbu bağlantıda test edilsin.";
         if (!busy && !active && transportOnly) { HeroTitle.Text = "Sunucuya ulaşılıyor."; HeroDescription.Text = "Uygulama erişimi henüz doğrulanmadı.\nHTTP yanıtlarını bağlantı testinde incele."; }
         ConnectButton.Content = busy ? "Bekle…" : active ? "Durdur" : directAccess ? "Yeniden dene" : "Bağlan";
-        ConnectionHint.Text = active ? (engine.DnsOnly ? "Yalnızca şifreli DNS" : Profile.Find(settings.ProfileId).Name) + " · Tepside çalışmaya devam eder." : "Başlatırken Windows izin ister.";
+        ConnectionHint.Text = active ? (engine.DnsOnly ? "Yalnızca şifreli DNS" : Profile.Find(settings.ProfileId).Name) + " · Küçültünce tepside çalışır." : "Başlatırken Windows izin ister.";
         MotorStatus.Text = active ? "Çalışıyor · " + (engine.DnsOnly ? "Şifreli DNS" : Profile.Find(settings.ProfileId).Name) : "Kapalı";
         DnsStatus.Text = active && settings.SecureDns ? "Seçili sitelerde şifreli DNS" : "Kalıcı DNS ayarın korunur";
         ConnectButton.IsEnabled = VerifyButton.IsEnabled = DiagTestButton.IsEnabled = !busy;
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     private async void Connect_Click(object sender, RoutedEventArgs e) => await RunUi(async token =>
     {
         directAccess = transportOnly = false;
-        if (engine.Running) { connectionWanted = false; await engine.StopAsync(); Say("SilNet durduruldu. Ağ ayarların aynı kaldı."); return; }
+        if (engine.Running) { connectionWanted = false; await engine.StopAsync(); Say(("SilNet durduruldu. " + engine.StopDetail).TrimEnd()); return; }
         connectionWanted = true; networkPending = false;
         if (!LocalNetwork.Capture().Connected) { Say("Ağ bağlantısı yok. Bağlantı geri geldiğinde yeniden kontrol edilecek."); return; }
         await EngineIntegrity.VerifyAsync(); token.ThrowIfCancellationRequested();
@@ -431,7 +431,6 @@ public partial class MainWindow : Window
         tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
         tray.BalloonTipClicked += async (_, _) => { ShowFromTray(); if (release?.Newer == true) await OfferUpdateAsync(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) HideToTray(); };
-        Application.Current.SessionEnding += (_, _) => { exitRequested = true; };
     }
     private void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); }
     private void HideToTray()
@@ -439,7 +438,7 @@ public partial class MainWindow : Window
         Hide();
         if (tray is not null && !trayTipShown) { trayTipShown = true; tray.ShowBalloonTip(2500, "SilNet arka planda", "Açmak için SilNet simgesine çift tıkla. Tamamen kapatmak için sağ tık → Çıkış.", Forms.ToolTipIcon.Info); }
     }
-    internal void RequestExit() { exitRequested = true; Close(); }
+    internal void RequestExit() => Close();
     private void Exit_Click(object sender, RoutedEventArgs e) => RequestExit();
     private void Uninstall_Click(object sender, RoutedEventArgs e)
     {
@@ -458,7 +457,6 @@ public partial class MainWindow : Window
     private void CopyLog_Click(object sender, RoutedEventArgs e) { try { Clipboard.SetText(LogBox.Text); Say("Günlük panoya kopyalandı."); } catch { Say("Pano kullanılamıyor. Tekrar dene.", true); } }
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (!exitRequested && !preview) { e.Cancel = true; HideToTray(); return; }
         if (allowClose) return; e.Cancel = true; if (closing) return;
         closing = true; updateTimer?.Stop(); networkMonitor?.Dispose(); cancellation?.Cancel(); IsEnabled = false; await Task.Yield();
         while (busy) await Task.Delay(100);

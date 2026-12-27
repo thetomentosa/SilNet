@@ -30,7 +30,9 @@
 3. İlk kurulum adımlarında sağlayıcını ve 14 uygulama arasından hedeflerini seç. Özel alan adları Uygulamalar bölümünden eklenebilir.
 4. **Bağlan** düğmesine bas. Windows’un motor için gösterdiği yönetici iznini onayla.
 5. Sonucu ana ekranda, ayrıntıları **Tanılama** bölümünde gör.
-6. **Durdur** motoru durdurur. X düğmesi uygulamayı sistem tepsisine küçültür; tamamen kapatmak için tepsi menüsünden **Çıkış** seçilir.
+6. **Durdur** bağlantıyı keser. **X** ve **Çıkış** bağlantıyı kesip SilNet’i kapatır. Arka planda çalışması için pencereyi küçült.
+
+SilNet, DNS oturumu ve Zapret2 kapandıktan sonra kendi klasöründen yüklenen WinDivert sürücüsünü durdurur. Başka bir uygulamanın açık oturumu varsa veya kullanım durumu doğrulanamazsa sürücüyü açık bırakır ve nedeni günlüğe yazar. Profil geçişlerinde bu işlem yapılmaz.
 
 **Tam kurulum:** `SilNet-Setup-Full-…-win-x64.exe` .NET çalışma zamanını içerir ve kurulum için internet gerektirmez. Küçük ve tam paket aynı uygulamayı kurar; aralarında geçişte ayarlar korunur. İndirme başarısızsa küçük paket kuruluma başlamadan hata gösterir. Kaldırma paylaşılan .NET'i kaldırmaz.
 

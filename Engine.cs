@@ -123,7 +123,12 @@ public sealed class EngineClient(bool elevate = true) : IAsyncDisposable
     public async Task StartAsync(string profile, string[] hosts, bool secureDns = true, bool includeQuic = false) => await CommandAsync(new("start", profile, hosts, SecureDns: secureDns, IncludeQuic: includeQuic, Network: LocalNetwork.Capture().Fingerprint));
     public async Task StartDnsAsync(string[] hosts) => await CommandAsync(new("dns-only", Hosts: hosts, Network: LocalNetwork.Capture().Fingerprint));
     public async Task PauseAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("pause")); }
-    public async Task StopAsync() { if (connection?.Pipe.IsConnected == true) await CommandAsync(new("stop")); }
+    internal string StopDetail { get; private set; } = "";
+    public async Task StopAsync()
+    {
+        StopDetail = connection?.Pipe.IsConnected == true ? (await CommandAsync(new("stop"))).Text : "";
+        if (StopDetail.Length > 0) Log?.Invoke(StopDetail);
+    }
     public async ValueTask DisposeAsync()
     {
         try { await StopAsync(); } catch { }
@@ -159,12 +164,29 @@ public static class EngineWorker
         Process? engine = null; KillJob? job = null; string? temporaryHosts = null;
         using var dns = new RetainedResource<DnsBypass>();
         string dnsId = "";
-        void Stop(bool keepDns = false)
+        bool driverUsed = false;
+        string Stop(bool keepDns = false)
         {
             var previous = engine; engine = null; job?.Dispose(); job = null;
             if (!keepDns) { dns.Dispose(); dnsId = ""; }
             if (previous is not null) { try { if (!previous.HasExited) previous.Kill(true); previous.WaitForExit(4000); } catch { } previous.Dispose(); }
             if (temporaryHosts is not null) { try { File.Delete(temporaryHosts); } catch { } temporaryHosts = null; }
+            if (keepDns || !driverUsed) return "";
+            driverUsed = false;
+            return WinDivertDriver.StopIfIdle();
+        }
+        // Resume on the worker dispatcher so a late exit cannot stop a replacement profile.
+        async Task WatchExitAsync(Process process)
+        {
+            try
+            {
+                await process.WaitForExitAsync();
+                if (!ReferenceEquals(engine, process)) return;
+                string code = process.ExitCode.ToString();
+                Stop();
+                await Send(new("exited", code));
+            }
+            catch (Exception ex) { if (ReferenceEquals(engine, process)) AppLog.Write("Worker exit", ex.Message); }
         }
         try
         {
@@ -177,7 +199,7 @@ public static class EngineWorker
                     if (line.Length > 60000) throw new IOException("Geçersiz istek.");
                     var command = JsonSerializer.Deserialize<WireMessage>(line) ?? throw new IOException("Geçersiz istek."); id = command.Id;
                     if (command.Kind == "ping") { await Send(new("pong", Id: id)); continue; }
-                    if (command.Kind == "stop") { Stop(); await Send(new("stopped", Id: id)); continue; }
+                    if (command.Kind == "stop") { await Send(new("stopped", Stop(), Id: id)); continue; }
                     if (command.Kind == "pause") { Stop(keepDns: true); await Send(new("paused", Id: id)); continue; }
                     if (command.Kind is not ("start" or "dryrun" or "dns-only")) throw new IOException("Bilinmeyen işlem.");
                     var profile = command.Kind == "dns-only" ? Profile.All[0] : Profile.Find(command.Text);
@@ -185,6 +207,7 @@ public static class EngineWorker
                     var conflicts = Diagnostics.Conflicts();
                     if (command.Kind is "start" or "dns-only" && conflicts.Length > 0) throw new IOException("Önce diğer DPI uygulamasını kapatın: " + string.Join(", ", conflicts));
                     await EngineIntegrity.VerifyAsync();
+                    if (command.Kind is "start" or "dns-only") driverUsed = true;
                     if (command.Kind is "start" or "dns-only" && command.SecureDns)
                         dnsId = dns.Ensure(DnsSessionKey(hosts, command.Network.Length == 0 ? LocalNetwork.Capture().Fingerprint : command.Network), () => new DnsBypass(hosts)).SessionId;
                     else { dns.Dispose(); dnsId = ""; }
@@ -211,7 +234,7 @@ public static class EngineWorker
                     await Task.Delay(1600);
                     if (current.HasExited) { await outputs; throw new IOException($"Motor açılamadı (kod {current.ExitCode}). {capture}"); }
                     await Send(new("started", profile.Id, Id: id, DnsSession: dnsId));
-                    _ = Task.Run(async () => { try { await current.WaitForExitAsync(); if (ReferenceEquals(engine, current)) await Send(new("exited", current.ExitCode.ToString())); } catch { } });
+                    _ = WatchExitAsync(current);
                 }
                 catch (Exception ex) { AppLog.Write("Worker command", ex.ToString()); Stop(); await Send(new("error", ex.Message, Id: id)); }
             }

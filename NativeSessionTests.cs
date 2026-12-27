@@ -29,6 +29,20 @@ internal static class NativeSessionTests
             await engine.PauseAsync(); await engine.StartAsync("split", ["silnet-other.invalid"]);
             Check(engine.DnsSessionId.Length > 0 && engine.DnsSessionId != original, "Hedef değişiminde gerçek DNS oturumu yenilenir");
             await engine.StopAsync(); Check(!engine.Running && engine.DnsSessionId.Length == 0, "Tam durdurma gerçek motoru ve DNS oturumunu sonlandırır");
+            Check(engine.StopDetail == WinDivertDriver.Unloaded, "Durdur komutu gerçek WinDivert hizmetinin durduğunu doğrular");
+            await engine.StartDnsAsync(["silnet-test.invalid"]);
+            Check(engine.DnsOnly, "Sürücü durdurulduktan sonra bağlantı tekrar kurulabilir");
+            await engine.DisposeAsync();
+            Check(engine.StopDetail == WinDivertDriver.Unloaded && engine.LastExitCode == 0,
+                "Uygulama çıkışında yalnız DNS oturumu ve WinDivert kapatılır");
+            await using var other = new EngineClient(false);
+            await using var shared = new EngineClient(false);
+            await other.StartDnsAsync(["silnet-other.invalid"]);
+            await shared.StartDnsAsync(["silnet-test.invalid"]);
+            await shared.StopAsync();
+            Check(shared.StopDetail == WinDivertDriver.Shared && other.Running, "Başka bir işlem WinDivert kullanıyorsa sürücü korunur");
+            await other.StopAsync();
+            Check(other.StopDetail == WinDivertDriver.Unloaded, "Son kullanıcı bağlantısını kesince sürücü durur");
         }
         await File.WriteAllTextAsync(destination, JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
     }

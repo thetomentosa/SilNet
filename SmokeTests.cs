@@ -31,6 +31,19 @@ public static class SmokeTests
             Check(rejected, "Değiştirilmiş motor paketi çalıştırılmadan reddedilir");
         }
         finally { Directory.Delete(temporary, true); }
+        string driver = Path.Combine(EngineIntegrity.EngineDirectory, "WinDivert64.sys");
+        int stops = 0;
+        string StopDriver() { stops++; return WinDivertDriver.Unloaded; }
+        foreach (string? foreign in new[] { null, "", @"C:\other\WinDivert64.sys", driver + ".other" })
+            WinDivertDriver.StopOwned(foreign, () => throw new Exception("Unexpected driver access"), StopDriver);
+        Check(stops == 0, "Başka klasördeki veya yolu bilinmeyen WinDivert sürücüsüne dokunulmaz");
+        Check(WinDivertDriver.StopOwned(driver, () => true, StopDriver) == WinDivertDriver.Shared && stops == 0,
+            "Paylaşılan WinDivert sürücüsü çalışmaya devam eder");
+        Check(WinDivertDriver.StopOwned(@"\??\" + driver.ToUpperInvariant(), () => false, StopDriver) == WinDivertDriver.Unloaded && stops == 1,
+            "SilNet’in boşta kalan WinDivert sürücüsüne tek durdurma isteği gönderilir");
+        try { WinDivertDriver.StopOwned(driver, () => throw new IOException("Probe failed"), StopDriver); }
+        catch (IOException) { }
+        Check(stops == 1, "Kullanım kontrolü başarısızsa durdurma isteği gönderilmez");
         // Validate real OS lifetime cleanup without starting a network driver or requesting elevation.
         var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
         info.ArgumentList.Add("--test-child");
@@ -44,6 +57,7 @@ public static class SmokeTests
         {
             await ipc.PingAsync(); checks.Add("PASS: Gerçek ayrı yardımcı süreç ile ACL + PID doğrulamalı pipe el sıkışması");
             await ipc.PingAsync(); await ipc.StopAsync(); await ipc.PingAsync();
+            Check(ipc.StopDetail == "", "Bağlantı kurulmadan durdurma sürücüye dokunmaz");
             await ipc.PauseAsync(); await ipc.PingAsync();
             Check(!ipc.Running, "Profil arası pause komutu pipe bağlantısını kapatmadan onaylanır");
             checks.Add("PASS: Ardışık pipe istekleri ve stop sonrası yeniden kullanım");

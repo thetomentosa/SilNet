@@ -183,6 +183,26 @@ public sealed class DnsBypass : IDisposable
         google.Dispose(); cloudflare.Dispose(); Native.Flush();
         AppLog.Write("DNS", "Geçici DoH durduruldu. Windows DNS sunucuları değiştirilmedi.");
     }
+    // Same snapshot protocol as WinDivert 2.2.2's windivertctl list. REFLECT sees
+    // other open handles without intercepting traffic or installing a new driver.
+    internal static bool HasOpenWinDivertHandles()
+    {
+        const int reflect = 4, shutdownBoth = 3, noData = 232;
+        const ulong sniff = 1, receiveOnly = 4, noInstall = 16;
+        var monitor = Native.Open("true", reflect, 0, sniff | receiveOnly | noInstall);
+        if (monitor == IntPtr.Zero || monitor == new IntPtr(-1)) throw new System.ComponentModel.Win32Exception();
+        try
+        {
+            if (!Native.Shutdown(monitor, shutdownBoth)) throw new System.ComponentModel.Win32Exception();
+            var buffer = new byte[65535];
+            if (Native.Receive(monitor, buffer, (uint)buffer.Length, out _, new byte[80])) return true;
+            int error = Marshal.GetLastWin32Error();
+            if (error != noData) throw new System.ComponentModel.Win32Exception(error);
+            return false;
+        }
+        finally { Native.Close(monitor); }
+    }
+
     private static class Native
     {
         static Native() => NativeLibrary.SetDllImportResolver(typeof(DnsBypass).Assembly, (name, assembly, path) => name == "SilNetWinDivert" ? NativeLibrary.Load(Path.Combine(EngineIntegrity.EngineDirectory, "WinDivert.dll")) : IntPtr.Zero);

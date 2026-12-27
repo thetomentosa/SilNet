@@ -27,7 +27,7 @@ public partial class OnboardingWindow : Window
         WelcomePage.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed; ChoicesPage.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed; ReadyPage.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed; StepLabel.Text = $"İLK KURULUM · ADIM {step + 1} / 3"; StepProgress.Value = step + 1;
         NextButton.Content = step == 2 ? "SilNet’i aç  →" : "Devam et  →";
-        if (step == 2) Summary.Text = $"Sağlayıcı: {ProviderChoice.SelectedItem}\nHedef: {Choices().Length} alan adı\nŞifreli DNS: {(DnsChoice.IsChecked == true ? "Açık" : "Kapalı")}\nPencere kapanınca: Tepside çalışır";
+        if (step == 2) Summary.Text = $"Sağlayıcı: {ProviderChoice.SelectedItem}\nHedef: {Choices().Length} alan adı\nŞifreli DNS: {(DnsChoice.IsChecked == true ? "Açık" : "Kapalı")}\nPencere kapanınca bağlantı kesilir.";
     }
     private void Next_Click(object sender, RoutedEventArgs e)
     {
